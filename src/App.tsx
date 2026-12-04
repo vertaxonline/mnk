@@ -8,6 +8,7 @@ import {
   KeyRound,
   Lock,
   Menu,
+  MessagesSquare,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -58,6 +59,7 @@ import {
   type RepoLivePageEntry,
 } from './lib/githubApi';
 import { extractLiveRouteFromLocation } from './lib/liveSlugUtils';
+import { MOTION_CSS_SNIPPET } from './lib/pageCanvasUtils';
 import { TokenVaultView } from './components/TokenVaultView';
 import { RepoLicenseView } from './components/RepoLicenseView';
 import { BulkUploaderView } from './components/BulkUploaderView';
@@ -65,8 +67,9 @@ import { AssetLibraryView } from './components/AssetLibraryView';
 import { ExternalHostView } from './components/ExternalHostView';
 import { PageBuilderView } from './components/PageBuilderView';
 import { LiveUrlsDirectoryView } from './components/LiveUrlsDirectoryView';
+import { ChatBuilderView } from './components/ChatBuilderView';
 
-type ActiveTab = 'upload' | 'library' | 'repo' | 'vault' | 'page' | 'urls' | ExternalProviderId;
+type ActiveTab = 'upload' | 'library' | 'repo' | 'vault' | 'page' | 'chat' | 'urls' | ExternalProviderId;
 
 const LiveQueryViewer: React.FC<{ slug: string; ghRef: string; ghPath?: string }> = ({
   slug,
@@ -262,6 +265,47 @@ const LiveQueryViewer: React.FC<{ slug: string; ghRef: string; ghPath?: string }
     };
   }, [slug, ghRef, ghPath, cacheKey]);
 
+  useEffect(() => {
+    if (!bodyHtml) return;
+    const strips = Array.from(
+      document.querySelectorAll<HTMLElement>('.gitcdn-scroll-strip[data-autoplay="true"]')
+    );
+    if (strips.length === 0) return;
+    const cleanups: Array<() => void> = [];
+    strips.forEach((el) => {
+      let paused = false;
+      let dir = 1;
+      let rafId = 0;
+      const pause = () => {
+        paused = true;
+      };
+      const resume = () => {
+        paused = false;
+      };
+      el.addEventListener('pointerenter', pause);
+      el.addEventListener('pointerleave', resume);
+      el.addEventListener('touchstart', pause, { passive: true });
+      el.addEventListener('touchend', resume, { passive: true });
+      const tick = () => {
+        if (!paused && el.scrollWidth > el.clientWidth + 4) {
+          el.scrollLeft += 0.55 * dir;
+          if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 2) dir = -1;
+          else if (el.scrollLeft <= 1) dir = 1;
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+      cleanups.push(() => {
+        cancelAnimationFrame(rafId);
+        el.removeEventListener('pointerenter', pause);
+        el.removeEventListener('pointerleave', resume);
+        el.removeEventListener('touchstart', pause);
+        el.removeEventListener('touchend', resume);
+      });
+    });
+    return () => cleanups.forEach((fn) => fn());
+  }, [bodyHtml]);
+
   if (!bodyHtml && loadState === 'not-found') {
     return (
       <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-slate-50 px-6 text-center text-slate-800">
@@ -289,6 +333,7 @@ const LiveQueryViewer: React.FC<{ slug: string; ghRef: string; ghPath?: string }
       <style>{`
         .gitcdn-scroll-strip { scrollbar-width: none; -ms-overflow-style: none; }
         .gitcdn-scroll-strip::-webkit-scrollbar { display: none; }
+        ${MOTION_CSS_SNIPPET}
         .gitcdn-mobile-canvas { width: 100% !important; max-width: 100% !important; margin: 0 auto !important; box-sizing: border-box !important; }
         @media (min-width: 640px) { .gitcdn-mobile-canvas { max-width: ${desktopMaxW}px !important; } }
         .gitcdn-view-mobile { display: block; width: 100%; }
@@ -476,6 +521,7 @@ function StudioWorkspace() {
             curr === 'imagekit' ||
             curr === 'cloudinary' ||
             curr === 'page' ||
+            curr === 'chat' ||
             curr === 'urls'
               ? curr
               : 'upload'
@@ -486,6 +532,7 @@ function StudioWorkspace() {
             curr === 'imagekit' ||
             curr === 'cloudinary' ||
             curr === 'page' ||
+            curr === 'chat' ||
             curr === 'urls'
               ? curr
               : 'repo'
@@ -801,15 +848,17 @@ function StudioWorkspace() {
           ? 'Repository & MIT License'
           : activeTab === 'page'
             ? 'Page'
-            : activeTab === 'urls'
-              ? 'Live URLs'
-              : activeTab === 'imgbb'
-                ? 'ImgBB Direct Host'
-                : activeTab === 'imagekit'
-                  ? 'ImageKit CDN'
-                  : activeTab === 'cloudinary'
-                    ? 'Cloudinary CDN'
-                    : 'Encrypted Token Vault';
+            : activeTab === 'chat'
+              ? 'Chat Builder'
+              : activeTab === 'urls'
+                ? 'Live URLs'
+                : activeTab === 'imgbb'
+                  ? 'ImgBB Direct Host'
+                  : activeTab === 'imagekit'
+                    ? 'ImageKit CDN'
+                    : activeTab === 'cloudinary'
+                      ? 'Cloudinary CDN'
+                      : 'Encrypted Token Vault';
 
   const isExternalTab =
     activeTab === 'imgbb' || activeTab === 'imagekit' || activeTab === 'cloudinary';
@@ -909,6 +958,11 @@ function StudioWorkspace() {
               Mobile Designer
             </div>
             <div className="space-y-1">
+              {renderNavButton({
+                id: 'chat',
+                label: 'Chat Builder',
+                icon: MessagesSquare,
+              })}
               {renderNavButton({
                 id: 'page',
                 label: 'Page',
@@ -1013,7 +1067,7 @@ function StudioWorkspace() {
               <span className="hidden text-slate-400 sm:inline">
                 {isExternalTab
                   ? 'Free Image Hosts'
-                  : activeTab === 'page' || activeTab === 'urls'
+                  : activeTab === 'page' || activeTab === 'chat' || activeTab === 'urls'
                     ? 'Mobile Designer'
                     : prefs.owner && prefs.repo && isUnlocked
                       ? `${prefs.owner}/${prefs.repo}`
@@ -1072,10 +1126,16 @@ function StudioWorkspace() {
           className={`flex-1 ${
             activeTab === 'page'
               ? 'overflow-y-auto xl:overflow-hidden p-2 lg:p-2.5'
-              : 'overflow-y-auto p-4 sm:p-6 lg:p-8'
+              : activeTab === 'chat'
+                ? 'overflow-hidden p-0'
+                : 'overflow-y-auto p-4 sm:p-6 lg:p-8'
           }`}
         >
-          <div className={`mx-auto ${activeTab === 'page' ? 'h-full max-w-none' : 'max-w-6xl'}`}>
+          <div
+            className={`mx-auto ${
+              activeTab === 'page' || activeTab === 'chat' ? 'h-full max-w-none' : 'max-w-6xl'
+            }`}
+          >
             {activeTab === 'vault' && (
               <TokenVaultView
                 vaultMeta={vaultMeta}
@@ -1190,6 +1250,31 @@ function StudioWorkspace() {
                 onSavedToGitHub={handleUploadComplete}
                 onRefreshLivePages={refreshRepoLivePages}
                 onNavigateVault={() => navigateTo('vault')}
+              />
+            )}
+
+            {activeTab === 'chat' && (
+              <ChatBuilderView
+                isUnlocked={isUnlocked}
+                token={token}
+                owner={prefs.owner}
+                repo={prefs.repo}
+                branch={prefs.branch}
+                repoImages={images}
+                repoLivePages={repoLivePages}
+                creatorLabel={githubUser?.login || prefs.copyrightHolder || ''}
+                externalHistory={externalHistory}
+                onSavedToGitHub={handleUploadComplete}
+                onRefreshLivePages={refreshRepoLivePages}
+                onNavigateVault={() => navigateTo('vault')}
+                onOpenInBuilder={(pageId) => {
+                  try {
+                    localStorage.setItem('gitcdn_studio_active_page_v1', pageId);
+                  } catch {
+                    // ignore
+                  }
+                  navigateTo('page');
+                }}
               />
             )}
 
