@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -40,6 +41,7 @@ import {
   Scissors,
   Search,
   Send,
+  Shuffle,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
@@ -51,8 +53,17 @@ import {
 import {
   uploadImageToGitHub,
   uploadTextFileToGitHub,
+  upsertLiveRegistryInGitHub,
   type RepoImageItem,
+  type RepoLivePageEntry,
 } from '../lib/githubApi';
+import {
+  buildPortableLiveUrl,
+  buildShortLiveUrl,
+  generateUniqueRandomSlug,
+  normalizeSlugInput,
+  validateSlugFormat,
+} from '../lib/liveSlugUtils';
 import type { ExternalUploadRecord } from '../lib/externalHostsApi';
 import { formatBytes, sanitizeFileStem, sanitizeFolderPath } from '../lib/imageUtils';
 import {
@@ -106,6 +117,7 @@ interface SavedPageRecord {
   id: string;
   name: string;
   slug: string;
+  ownerLabel?: string;
   mobileBlocks: MobileImageBlock[];
   mobileConfig: MobilePageConfig;
   desktopBlocks: MobileImageBlock[];
@@ -121,12 +133,15 @@ interface PageBuilderViewProps {
   repo: string;
   branch: string;
   repoImages: RepoImageItem[];
+  repoLivePages?: RepoLivePageEntry[];
+  creatorLabel?: string;
   externalHistory: ExternalUploadRecord[];
   sidebarHidden?: boolean;
   onToggleSidebar?: () => void;
   darkMode?: boolean;
   onToggleDarkMode?: () => void;
   onSavedToGitHub: (folder: string) => void;
+  onRefreshLivePages?: () => Promise<void>;
   onNavigateVault: () => void;
 }
 
@@ -139,6 +154,91 @@ type ViewportMode = 'mobile' | 'desktop';
 const PAGES_STORAGE_KEY = 'gitcdn_studio_pages_v1';
 const ACTIVE_PAGE_STORAGE_KEY = 'gitcdn_studio_active_page_v1';
 const SYNCED_HASHES_STORAGE_KEY = 'gitcdn_studio_synced_hashes_v1';
+const OWNED_SLUGS_STORAGE_KEY = 'gitcdn_studio_owned_slugs_v1';
+
+function loadOwnedSlugs(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(OWNED_SLUGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
+}
+
+function renderTemplateWireframe(templateId: PageTemplateId) {
+  switch (templateId) {
+    case 'hero-swipe':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-4 w-full rounded-xs bg-blue-500/80" />
+          <div className="flex flex-1 gap-1 overflow-hidden">
+            <div className="w-5 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-5 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
+          </div>
+        </div>
+      );
+    case 'swipe-strip':
+      return (
+        <div className="flex h-12 w-14 shrink-0 items-center gap-1 overflow-hidden rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-8 w-5 shrink-0 rounded-xs bg-blue-500/80" />
+          <div className="h-8 w-5 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="h-8 w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
+        </div>
+      );
+    case 'product-grid-2':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="rounded-xs bg-blue-500/75" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'hero-grid-4':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-3.5 w-full rounded-xs bg-blue-500/80" />
+          <div className="grid flex-1 grid-cols-2 gap-0.5">
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'dual-swipe':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-0.5 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-2.5 w-full rounded-xs bg-blue-500/80" />
+          <div className="flex flex-1 gap-0.5 overflow-hidden">
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
+          </div>
+          <div className="flex flex-1 gap-0.5 overflow-hidden">
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
+          </div>
+        </div>
+      );
+    default:
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-4 w-full rounded-xs bg-blue-500/80" />
+          <div className="grid flex-1 grid-cols-2 gap-1">
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+  }
+}
 
 function hashPageHtml(text: string): string {
   let h = 5381;
@@ -179,23 +279,20 @@ const DEFAULT_DESKTOP_CONFIG: MobilePageConfig = {
   headerTitle: 'Desktop Page Preview',
 };
 
-function makePageSlug(name: string): string {
-  const stem = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 20);
-  const rand = Math.random().toString(36).slice(2, 7);
-  const base = stem ? `${stem}-${rand}` : `pg-${rand}`;
-  return base.length >= 4 ? base : `page-${base}`;
+function makePageSlug(takenSlugs: Iterable<string> = []): string {
+  return generateUniqueRandomSlug(takenSlugs);
 }
 
-function createBlankPageRecord(indexNumber: number, customName?: string): SavedPageRecord {
+function createBlankPageRecord(
+  indexNumber: number,
+  customName?: string,
+  takenSlugs: Iterable<string> = []
+): SavedPageRecord {
   const name = customName?.trim() || `Page ${indexNumber}`;
   return {
     id: `page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name,
-    slug: makePageSlug(name),
+    slug: makePageSlug(takenSlugs),
     mobileBlocks: [],
     mobileConfig: { ...DEFAULT_MOBILE_CONFIG },
     desktopBlocks: [],
@@ -496,12 +593,15 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
   repo,
   branch,
   repoImages,
+  repoLivePages = [],
+  creatorLabel = '',
   externalHistory,
   sidebarHidden = false,
   onToggleSidebar,
   darkMode = false,
   onToggleDarkMode,
   onSavedToGitHub,
+  onRefreshLivePages,
   onNavigateVault,
 }) => {
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -515,6 +615,13 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
   const [historySearch, setHistorySearch] = useState<string>('');
   const [copiedPageId, setCopiedPageId] = useState<string | null>(null);
+  const [ownedSlugs, setOwnedSlugs] = useState<Record<string, string>>(() => loadOwnedSlugs());
+  const [remoteCheckResult, setRemoteCheckResult] = useState<{
+    slug: string;
+    exists: boolean;
+    ownerLabel?: string;
+    checking: boolean;
+  }>({ slug: '', exists: false, checking: false });
 
   const initialActivePage =
     initialBoot.pages.find((p) => p.id === initialBoot.activeId) ?? initialBoot.pages[0];
@@ -693,28 +800,146 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
     }
   }, [savedPages, activePageId]);
 
-  const buildPageLiveUrl = useCallback(
-    (slug: string): string => {
-      const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      const ghVal =
-        isUnlocked && owner && repo ? `${owner}/${repo}/${branch || 'main'}` : '';
-      const filePath = `live-page/${slug}/index.html`;
-      if (serverLiveReady) {
-        return ghVal
-          ? `${origin}/live/${slug}?gh=${encodeURIComponent(ghVal)}&p=${encodeURIComponent(filePath)}`
-          : `${origin}/live/${slug}`;
-      }
-      return ghVal
-        ? `${origin}/?live=${encodeURIComponent(slug)}&gh=${encodeURIComponent(ghVal)}&p=${encodeURIComponent(filePath)}`
-        : `${origin}/?live=${encodeURIComponent(slug)}`;
-    },
-    [serverLiveReady, isUnlocked, owner, repo, branch]
-  );
+  const buildPageLiveUrl = useCallback((slug: string): string => {
+    return buildShortLiveUrl(slug);
+  }, []);
 
   const liveMobileUrl = useMemo(
     () => buildPageLiveUrl(activePage.slug),
     [buildPageLiveUrl, activePage.slug]
   );
+
+  const portableFallbackUrl = useMemo(
+    () =>
+      buildPortableLiveUrl(
+        activePage.slug,
+        isUnlocked && owner && repo ? { owner, repo, branch: branch || 'main' } : undefined
+      ),
+    [activePage.slug, isUnlocked, owner, repo, branch]
+  );
+
+  // Collect all taken slugs across local saved pages & repo live pages (for random generation + duplicate guard)
+  const allTakenSlugsSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const pg of savedPages) {
+      if (pg.slug) set.add(pg.slug.toLowerCase());
+    }
+    for (const rp of repoLivePages) {
+      if (rp.slug) set.add(rp.slug.toLowerCase());
+    }
+    return set;
+  }, [savedPages, repoLivePages]);
+
+  // Remote duplicate check on Express / GitHub registry whenever slug changes
+  useEffect(() => {
+    const slug = (activePage.slug || '').trim().toLowerCase();
+    const formatErr = validateSlugFormat(slug);
+    if (!slug || formatErr) {
+      setRemoteCheckResult({ slug, exists: false, checking: false });
+      return;
+    }
+    const ownedByThisPage = (ownedSlugs[activePage.id] || '').toLowerCase() === slug;
+    if (ownedByThisPage) {
+      setRemoteCheckResult({ slug, exists: false, checking: false });
+      return;
+    }
+
+    let cancelled = false;
+    setRemoteCheckResult({ slug, exists: false, checking: true });
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ slug });
+        if (owner && repo) {
+          params.set('owner', owner);
+          params.set('repo', repo);
+          params.set('branch', branch || 'main');
+        }
+        const res = await fetch(`/api/live-links/check?${params.toString()}`, { cache: 'no-store' });
+        const ct = res.headers.get('content-type') || '';
+        if (res.ok && ct.includes('application/json')) {
+          const data = (await res.json()) as {
+            exists?: boolean;
+            ownerLabel?: string;
+          };
+          if (!cancelled) {
+            setRemoteCheckResult({
+              slug,
+              exists: Boolean(data.exists),
+              ownerLabel: data.ownerLabel,
+              checking: false,
+            });
+            return;
+          }
+        }
+      } catch {
+        // fallback handled by local + repoLivePages check below
+      }
+      if (!cancelled) {
+        setRemoteCheckResult({ slug, exists: false, checking: false });
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activePage.id, activePage.slug, ownedSlugs, owner, repo, branch]);
+
+  const slugValidation = useMemo(() => {
+    const clean = (activePage.slug || '').trim().toLowerCase();
+    const formatErr = validateSlugFormat(clean);
+    if (formatErr) {
+      return { valid: false, status: 'error' as const, message: formatErr };
+    }
+
+    const localDup = savedPages.find(
+      (pg) => pg.id !== activePage.id && pg.slug.toLowerCase() === clean
+    );
+    if (localDup) {
+      return {
+        valid: false,
+        status: 'duplicate' as const,
+        message: `Already used by your page "${localDup.name}".`,
+      };
+    }
+
+    const ownedByThisPage = (ownedSlugs[activePage.id] || '').toLowerCase() === clean;
+    const remoteRepoDup = repoLivePages.find((rp) => rp.slug.toLowerCase() === clean);
+    if (remoteRepoDup && !ownedByThisPage) {
+      return {
+        valid: false,
+        status: 'duplicate' as const,
+        message: `/${clean} is already taken (${remoteRepoDup.ownerLabel || 'another user'})! Pick another URL.`,
+      };
+    }
+
+    if (
+      !ownedByThisPage &&
+      remoteCheckResult.slug === clean &&
+      !remoteCheckResult.checking &&
+      remoteCheckResult.exists
+    ) {
+      return {
+        valid: false,
+        status: 'duplicate' as const,
+        message: `/${clean} is already taken (${remoteCheckResult.ownerLabel || 'another PC'})! Pick another URL.`,
+      };
+    }
+
+    if (remoteCheckResult.slug === clean && remoteCheckResult.checking && !ownedByThisPage) {
+      return {
+        valid: true,
+        status: 'checking' as const,
+        message: `Checking /${clean}...`,
+      };
+    }
+
+    return {
+      valid: true,
+      status: 'available' as const,
+      message: ownedByThisPage ? `Synced: /${clean}` : `Available: /${clean}`,
+    };
+  }, [activePage.id, activePage.slug, savedPages, repoLivePages, ownedSlugs, remoteCheckResult]);
 
   useEffect(() => {
     try {
@@ -723,6 +948,14 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
       // ignore storage quota errors
     }
   }, [syncedHashes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OWNED_SLUGS_STORAGE_KEY, JSON.stringify(ownedSlugs));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [ownedSlugs]);
 
   const loadSavedPageIntoEditor = (pg: SavedPageRecord) => {
     isSwitchingPageRef.current = true;
@@ -754,7 +987,10 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
 
   const handleCreateNewPage = (customName?: string) => {
     const nextNum = savedPages.length + 1;
-    const freshPage = createBlankPageRecord(nextNum, customName);
+    const freshPage = createBlankPageRecord(nextNum, customName, allTakenSlugsSet);
+    if (creatorLabel) {
+      freshPage.ownerLabel = creatorLabel;
+    }
     setSavedPages((prev) => [freshPage, ...prev]);
     loadSavedPageIntoEditor(freshPage);
     setDraftBlock(null);
@@ -765,7 +1001,8 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
     const cloned: SavedPageRecord = {
       id: `page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: copyName,
-      slug: makePageSlug(copyName),
+      slug: makePageSlug(allTakenSlugsSet),
+      ownerLabel: pg.ownerLabel || creatorLabel || undefined,
       mobileBlocks: pg.mobileBlocks.map((b) => ({ ...b, crop: { ...b.crop } })),
       mobileConfig: { ...pg.mobileConfig },
       desktopBlocks: pg.desktopBlocks.map((b) => ({ ...b, crop: { ...b.crop } })),
@@ -1864,6 +2101,18 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
   const handleSyncPageNow = useCallback(async () => {
     if (ghSyncInFlightRef.current) return;
 
+    if (!slugValidation.valid) {
+      setGhSyncStatus('error');
+      setGhSyncError(slugValidation.message);
+      return;
+    }
+
+    const cleanSlug = activePage.slug.trim().toLowerCase();
+    const resolvedOwnerLabel =
+      (activePage.ownerLabel || creatorLabel || owner || 'Studio User').trim();
+    const ghRefString = owner && repo ? `${owner}/${repo}/${branch || 'main'}` : '';
+    const ghFilePath = `live-page/${cleanSlug}/index.html`;
+
     if (!isUnlocked || !token || !owner || !repo) {
       // If running on local Express without GitHub connected, still allow syncing the Express live room
       if (serverLiveCheckedRef.current !== 'unavailable') {
@@ -1874,7 +2123,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
             desktopBlocks,
             desktopConfig,
           });
-          const res = await fetch(`/api/live-page/${encodeURIComponent(activePage.slug)}`, {
+          const res = await fetch(`/api/live-page/${encodeURIComponent(cleanSlug)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1883,12 +2132,16 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
               deviceWidth: mobileConfig.deviceWidth,
               count: totalCombinedBlocks,
               title: activePage.name || 'Live Page',
+              ownerLabel: resolvedOwnerLabel,
+              ghRef: ghRefString,
+              ghPath: ghFilePath,
             }),
           });
           const contentType = res.headers.get('content-type') || '';
           if (res.ok && contentType.includes('application/json')) {
             serverLiveCheckedRef.current = 'ready';
             setServerLiveReady(true);
+            setOwnedSlugs((prev) => ({ ...prev, [activePage.id]: cleanSlug }));
             setSyncedHashes((prev) => ({ ...prev, [activePage.id]: currentHtmlHash }));
             setGhSyncStatus('synced');
             return;
@@ -1907,7 +2160,6 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
     ghSyncInFlightRef.current = true;
     setGhSyncStatus('syncing');
     setGhSyncError(null);
-    const ghFilePath = `live-page/${activePage.slug}/index.html`;
 
     try {
       // Best-effort local Express room update only if Express is available
@@ -1919,7 +2171,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
             desktopBlocks,
             desktopConfig,
           });
-          const roomRes = await fetch(`/api/live-page/${encodeURIComponent(activePage.slug)}`, {
+          const roomRes = await fetch(`/api/live-page/${encodeURIComponent(cleanSlug)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1928,6 +2180,9 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
               deviceWidth: mobileConfig.deviceWidth,
               count: totalCombinedBlocks,
               title: activePage.name || 'Live Page',
+              ownerLabel: resolvedOwnerLabel,
+              ghRef: ghRefString,
+              ghPath: ghFilePath,
             }),
           });
           const ct = roomRes.headers.get('content-type') || '';
@@ -1957,10 +2212,31 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
             ? `Init ${ghFilePath} (${activePage.name})`
             : `Sync "${activePage.name}" (M:${mobileBlocks.length}, D:${desktopBlocks.length}) to ${ghFilePath}`,
       });
+
+      const previousSlug = ownedSlugs[activePage.id];
+      await upsertLiveRegistryInGitHub({
+        token,
+        owner,
+        repo,
+        branch: branch || 'main',
+        entry: {
+          slug: cleanSlug,
+          name: activePage.name || cleanSlug,
+          ownerLabel: resolvedOwnerLabel,
+          path: ghFilePath,
+          updatedAt: Date.now(),
+        },
+        removeSlug: previousSlug && previousSlug !== cleanSlug ? previousSlug : undefined,
+      }).catch(() => undefined);
+
       ghHtmlShaRef.current = res.sha;
       setGhSyncUrl(res.htmlUrl);
       setGhSyncStatus('synced');
+      setOwnedSlugs((prev) => ({ ...prev, [activePage.id]: cleanSlug }));
       setSyncedHashes((prev) => ({ ...prev, [activePage.id]: currentHtmlHash }));
+      if (onRefreshLivePages) {
+        void onRefreshLivePages();
+      }
     } catch (err) {
       setGhSyncStatus('error');
       setGhSyncError(err instanceof Error ? err.message : 'GitHub live HTML sync failed.');
@@ -1968,6 +2244,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
       ghSyncInFlightRef.current = false;
     }
   }, [
+    slugValidation,
     isUnlocked,
     token,
     owner,
@@ -1976,6 +2253,9 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
     activePage.id,
     activePage.slug,
     activePage.name,
+    activePage.ownerLabel,
+    creatorLabel,
+    ownedSlugs,
     mobileBlocks,
     mobileConfig,
     desktopBlocks,
@@ -1984,6 +2264,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
     totalCombinedBlocks,
     currentStandaloneHtml,
     currentHtmlHash,
+    onRefreshLivePages,
     onNavigateVault,
   ]);
 
@@ -3766,10 +4047,10 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
 
         {/* 2. RIGHT VERTICAL NAV RAIL (All Page Manager, Sync, URL/QR, Canvas & Layer Tools) */}
         <aside className="flex w-full shrink-0 flex-col gap-2.5 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2.5 lg:w-[200px] dark:border-slate-800 dark:bg-slate-900">
-          {/* Page Identity & History */}
+          {/* Page Identity, Custom Short URL & History */}
           <div className="space-y-1.5 border-b border-slate-100 pb-2.5 dark:border-slate-800">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Page
+              Page &amp; Short URL
             </div>
             <input
               type="text"
@@ -3784,6 +4065,81 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
               placeholder="Page Name"
               className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
+
+            {/* Custom Short URL Editor (/aman, /7868d, /akhileshgarg) + Random */}
+            <div className="space-y-1">
+              <div className="flex items-center gap-1">
+                <div
+                  className={`flex min-w-0 flex-1 items-center rounded-md border bg-slate-50 px-1.5 py-0.5 dark:bg-slate-950 ${
+                    !slugValidation.valid
+                      ? 'border-red-500 ring-1 ring-red-500/30'
+                      : 'border-slate-200 focus-within:border-blue-600 dark:border-slate-700'
+                  }`}
+                >
+                  <span className="font-mono text-[10px] font-semibold text-slate-400">/</span>
+                  <input
+                    type="text"
+                    aria-label="Custom Page URL Slug"
+                    value={activePage.slug}
+                    onChange={(e) => {
+                      const nextSlug = normalizeSlugInput(e.target.value);
+                      ghHtmlShaRef.current = null;
+                      setGhSyncStatus('idle');
+                      setGhSyncError(null);
+                      setSavedPages((prev) =>
+                        prev.map((p) => (p.id === activePageId ? { ...p, slug: nextSlug } : p))
+                      );
+                    }}
+                    placeholder="aman"
+                    className="min-w-0 flex-1 bg-transparent px-1 py-0.5 font-mono text-[11px] font-semibold text-slate-900 focus:outline-none dark:text-slate-100"
+                  />
+                </div>
+                <button
+                  type="button"
+                  title="Generate a unique random short URL"
+                  onClick={() => {
+                    const randSlug = generateUniqueRandomSlug(allTakenSlugsSet);
+                    ghHtmlShaRef.current = null;
+                    setGhSyncStatus('idle');
+                    setGhSyncError(null);
+                    setSavedPages((prev) =>
+                      prev.map((p) => (p.id === activePageId ? { ...p, slug: randSlug } : p))
+                    );
+                  }}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <Shuffle className="h-3 w-3" />
+                </button>
+              </div>
+
+              <div
+                className={`flex items-start gap-1 text-[9px] leading-tight ${
+                  !slugValidation.valid
+                    ? 'font-semibold text-red-600 dark:text-red-400'
+                    : slugValidation.status === 'checking'
+                      ? 'text-slate-500'
+                      : 'text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
+                {!slugValidation.valid && <AlertCircle className="mt-0.5 h-2.5 w-2.5 shrink-0" />}
+                <span className="break-words">{slugValidation.message}</span>
+              </div>
+            </div>
+
+            <input
+              type="text"
+              aria-label="Creator or Owner Label"
+              value={activePage.ownerLabel ?? creatorLabel}
+              onChange={(e) => {
+                const nextOwner = e.target.value;
+                setSavedPages((prev) =>
+                  prev.map((p) => (p.id === activePageId ? { ...p, ownerLabel: nextOwner } : p))
+                );
+              }}
+              placeholder="Creator name (for URL list)"
+              className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+            />
+
             <div className="grid grid-cols-2 gap-1">
               <button
                 type="button"
@@ -3908,13 +4264,15 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
             <button
               type="button"
               onClick={() => void handleSyncPageNow()}
-              disabled={ghSyncStatus === 'syncing'}
+              disabled={ghSyncStatus === 'syncing' || !slugValidation.valid}
               title={
-                isCurrentPageSynced
-                  ? 'Page GitHub par synced hai (dobara sync karne ke liye click karein)'
-                  : 'Page banne ke baad GitHub par ek click me sync karein'
+                !slugValidation.valid
+                  ? slugValidation.message
+                  : isCurrentPageSynced
+                    ? 'Page GitHub par synced hai (dobara sync karne ke liye click karein)'
+                    : 'Page banne ke baad GitHub par ek click me sync karein'
               }
-              className={`flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+              className={`flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                 ghSyncStatus === 'syncing'
                   ? 'border-blue-600 bg-blue-600 text-white'
                   : isCurrentPageSynced
@@ -4343,7 +4701,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
         </div>
       )}
 
-      {/* LIVE QR + AUTO GITHUB HTML SYNC MODAL */}
+      {/* LIVE QR + SHORT URL + MANUAL GITHUB HTML SYNC MODAL */}
       {showQrModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
@@ -4358,11 +4716,11 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                 <div className="flex items-center gap-2">
                   <QrCode className="h-4 w-4 text-emerald-600" />
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {activePage.name} · Unique Live QR &amp; URL
+                    {activePage.name} · Short Live URL &amp; QR
                   </h3>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Is page ka apna alag URL hai — phone par Mobile design aur laptop par Desktop design live khulega.
+                  Is page ka clean short link — phone par Mobile design aur desktop par Desktop layout live khulega.
                 </p>
               </div>
               <button
@@ -4375,15 +4733,75 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
               </button>
             </div>
 
+            {/* Editable Custom Slug inside QR Modal */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                <span>Custom Short Path</span>
+                <span
+                  className={
+                    !slugValidation.valid
+                      ? 'font-semibold text-red-600 dark:text-red-400'
+                      : 'text-emerald-700 dark:text-emerald-400'
+                  }
+                >
+                  {slugValidation.message}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <div
+                  className={`flex min-w-0 flex-1 items-center rounded-lg border bg-slate-50 px-2.5 py-1.5 dark:bg-slate-950 ${
+                    !slugValidation.valid
+                      ? 'border-red-500 ring-1 ring-red-500/30'
+                      : 'border-slate-200 focus-within:border-blue-600 dark:border-slate-700'
+                  }`}
+                >
+                  <span className="truncate font-mono text-[11px] text-slate-400">
+                    {typeof window !== 'undefined' ? window.location.origin : ''}/
+                  </span>
+                  <input
+                    type="text"
+                    value={activePage.slug}
+                    onChange={(e) => {
+                      const nextSlug = normalizeSlugInput(e.target.value);
+                      ghHtmlShaRef.current = null;
+                      setGhSyncStatus('idle');
+                      setGhSyncError(null);
+                      setSavedPages((prev) =>
+                        prev.map((p) => (p.id === activePageId ? { ...p, slug: nextSlug } : p))
+                      );
+                    }}
+                    placeholder="aman"
+                    className="min-w-0 flex-1 bg-transparent font-mono text-xs font-semibold text-slate-900 focus:outline-none dark:text-slate-100"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const randSlug = generateUniqueRandomSlug(allTakenSlugsSet);
+                    ghHtmlShaRef.current = null;
+                    setGhSyncStatus('idle');
+                    setGhSyncError(null);
+                    setSavedPages((prev) =>
+                      prev.map((p) => (p.id === activePageId ? { ...p, slug: randSlug } : p))
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <Shuffle className="h-3 w-3" />
+                  Random
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
               {qrDataUrl ? (
                 <img
                   src={qrDataUrl}
                   alt="Page Live Preview QR Code"
-                  className="h-52 w-52 rounded-lg border border-slate-200 bg-white p-1"
+                  className="h-48 w-48 rounded-lg border border-slate-200 bg-white p-1"
                 />
               ) : (
-                <div className="flex h-52 w-52 items-center justify-center rounded-lg border border-slate-200 bg-white">
+                <div className="flex h-48 w-48 items-center justify-center rounded-lg border border-slate-200 bg-white">
                   <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
                 </div>
               )}
@@ -4417,6 +4835,19 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                   Open
                 </a>
               </div>
+
+              {portableFallbackUrl !== liveMobileUrl && (
+                <div className="mt-2 flex w-full items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="truncate">Need explicit repo query fallback?</span>
+                  <button
+                    type="button"
+                    onClick={() => void navigator.clipboard.writeText(portableFallbackUrl)}
+                    className="font-mono underline hover:text-slate-800 dark:hover:text-slate-200 shrink-0"
+                  >
+                    Copy ?gh= Link
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2.5 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800">
@@ -4445,8 +4876,8 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleSyncPageNow()}
-                    disabled={ghSyncStatus === 'syncing'}
-                    className={`inline-flex shrink-0 items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold ${
+                    disabled={ghSyncStatus === 'syncing' || !slugValidation.valid}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold disabled:opacity-45 ${
                       isCurrentPageSynced
                         ? 'border border-emerald-600/50 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
                         : 'bg-blue-600 text-white hover:bg-blue-700'
@@ -4542,9 +4973,9 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="flex h-[88vh] max-h-[760px] w-full max-w-5xl flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
               <div>
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-blue-600" />
@@ -4553,7 +4984,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                   </h3>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Template aur images chunein — Mobile design ke saath Desktop layout automatically responsive ban jayega.
+                  Left me layout preview dekhein aur right me images chunein — Mobile + Desktop dono automatic ban jayenge.
                 </p>
               </div>
               <button
@@ -4567,7 +4998,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
             </div>
 
             <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden md:grid-cols-12">
-              {/* Left: Template Cards */}
+              {/* Left: Template Cards with Visual Wireframes */}
               <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pr-1 md:col-span-5">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   1. Choose Layout
@@ -4579,37 +5010,40 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                       key={tpl.id}
                       type="button"
                       onClick={() => setSelectedTemplateId(tpl.id)}
-                      className={`rounded-xl border p-3 text-left transition-colors ${
+                      className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                         active
                           ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600 dark:border-blue-500 dark:bg-blue-950/30'
                           : 'border-slate-200 bg-white hover:border-slate-400 dark:border-slate-800 dark:bg-slate-950'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {tpl.name}
-                        </span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
-                            active
-                              ? 'bg-blue-600 text-white'
-                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
-                        >
-                          {tpl.badge}
-                        </span>
+                      {renderTemplateWireframe(tpl.id)}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {tpl.name}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                              active
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
+                          >
+                            {tpl.badge}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                          {tpl.subtitle}
+                        </p>
                       </div>
-                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        {tpl.subtitle}
-                      </p>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Right: Image Multi-Picker */}
+              {/* Right: Image Multi-Picker (Proper Scrollable Wrapper so Cards Stay Square) */}
               <div className="flex min-h-0 flex-col gap-2.5 overflow-hidden md:col-span-7">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     2. Pick Images ({templateImageIds.length} selected)
                   </span>
@@ -4645,7 +5079,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid shrink-0 grid-cols-2 gap-2">
                   <select
                     value={templateFolder}
                     onChange={(e) => setTemplateFolder(e.target.value)}
@@ -4670,64 +5104,66 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                   </div>
                 </div>
 
-                <div className="grid flex-1 grid-cols-4 gap-2 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-950">
-                  {catalogImages
-                    .filter((item) => {
-                      if (templateFolder !== 'all' && item.folder !== templateFolder) return false;
-                      const q = templateSearch.trim().toLowerCase();
-                      if (
-                        q &&
-                        !item.name.toLowerCase().includes(q) &&
-                        !item.folder.toLowerCase().includes(q)
-                      ) {
-                        return false;
-                      }
-                      return true;
-                    })
-                    .map((item) => {
-                      const orderIdx = templateImageIds.indexOf(item.id);
-                      const checked = orderIdx !== -1;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() =>
-                            setTemplateImageIds((prev) =>
-                              prev.includes(item.id)
-                                ? prev.filter((id) => id !== item.id)
-                                : [...prev, item.id]
-                            )
-                          }
-                          className={`group relative flex flex-col overflow-hidden rounded-lg border text-left transition-colors ${
-                            checked
-                              ? 'border-blue-600 ring-2 ring-blue-600/30 bg-white dark:bg-slate-900'
-                              : 'border-slate-200 bg-white hover:border-slate-400 dark:border-slate-800 dark:bg-slate-900'
-                          }`}
-                        >
-                          <div className="relative aspect-square w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
-                            <img
-                              src={item.srcUrl}
-                              alt={item.name}
-                              referrerPolicy="no-referrer"
-                              loading="lazy"
-                              className="h-full w-full object-cover"
-                            />
-                            <span
-                              className={`absolute top-1.5 right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold shadow ${
-                                checked
-                                  ? 'bg-blue-600 text-white'
-                                  : 'bg-slate-900/55 text-white opacity-0 group-hover:opacity-100'
-                              }`}
-                            >
-                              {checked ? orderIdx + 1 : '+'}
-                            </span>
-                          </div>
-                          <div className="truncate px-1.5 py-1 font-mono text-[9px] text-slate-700 dark:text-slate-300">
-                            {item.name}
-                          </div>
-                        </button>
-                      );
-                    })}
+                <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-800 dark:bg-slate-950">
+                  <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+                    {catalogImages
+                      .filter((item) => {
+                        if (templateFolder !== 'all' && item.folder !== templateFolder) return false;
+                        const q = templateSearch.trim().toLowerCase();
+                        if (
+                          q &&
+                          !item.name.toLowerCase().includes(q) &&
+                          !item.folder.toLowerCase().includes(q)
+                        ) {
+                          return false;
+                        }
+                        return true;
+                      })
+                      .map((item) => {
+                        const orderIdx = templateImageIds.indexOf(item.id);
+                        const checked = orderIdx !== -1;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() =>
+                              setTemplateImageIds((prev) =>
+                                prev.includes(item.id)
+                                  ? prev.filter((id) => id !== item.id)
+                                  : [...prev, item.id]
+                              )
+                            }
+                            className={`group relative flex flex-col overflow-hidden rounded-lg border text-left transition-colors ${
+                              checked
+                                ? 'border-blue-600 ring-2 ring-blue-600/30 bg-white dark:bg-slate-900'
+                                : 'border-slate-200 bg-white hover:border-slate-400 dark:border-slate-800 dark:bg-slate-900'
+                            }`}
+                          >
+                            <div className="relative aspect-square w-full shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800">
+                              <img
+                                src={item.srcUrl}
+                                alt={item.name}
+                                referrerPolicy="no-referrer"
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                              <span
+                                className={`absolute top-1.5 right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold shadow ${
+                                  checked
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-slate-900/55 text-white opacity-0 group-hover:opacity-100'
+                                }`}
+                              >
+                                {checked ? orderIdx + 1 : '+'}
+                              </span>
+                            </div>
+                            <div className="truncate px-2 py-1.5 font-mono text-[10px] font-medium text-slate-700 dark:text-slate-300">
+                              {item.name}
+                            </div>
+                          </button>
+                        );
+                      })}
+                  </div>
                 </div>
               </div>
             </div>

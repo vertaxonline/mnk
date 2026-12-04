@@ -76,6 +76,7 @@ interface AssetLibraryViewProps {
   error: string | null;
   onRefresh: () => Promise<void>;
   onDeleteImage: (item: RepoImageItem) => Promise<void>;
+  onDeleteMultipleImages?: (items: RepoImageItem[]) => Promise<void>;
   onNavigateUpload: () => void;
   onNavigateRepo: () => void;
 }
@@ -93,6 +94,7 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   error,
   onRefresh,
   onDeleteImage,
+  onDeleteMultipleImages,
   onNavigateUpload,
   onNavigateRepo,
 }) => {
@@ -105,6 +107,8 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
   const [inspectedItem, setInspectedItem] = useState<RepoImageItem | null>(null);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState<boolean>(false);
+  const [isBatchDeleting, setIsBatchDeleting] = useState<boolean>(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const folderTree = useMemo(() => buildFolderTree(images), [images]);
@@ -208,6 +212,37 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
       setDeleteError(err instanceof Error ? err.message : 'Failed to delete image from GitHub.');
     } finally {
       setDeletingPath(null);
+    }
+  };
+
+  const executeBatchDelete = async () => {
+    const chosen = images.filter((img) => selectedPaths.has(img.path));
+    if (chosen.length === 0) return;
+
+    setDeleteError(null);
+    setIsBatchDeleting(true);
+    try {
+      if (onDeleteMultipleImages) {
+        await onDeleteMultipleImages(chosen);
+      } else {
+        for (const item of chosen) {
+          await onDeleteImage(item);
+        }
+      }
+      const deletedSet = new Set(chosen.map((c) => c.path));
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        for (const p of deletedSet) next.delete(p);
+        return next;
+      });
+      if (inspectedItem && deletedSet.has(inspectedItem.path)) {
+        setInspectedItem(null);
+      }
+      setConfirmBatchDelete(false);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to batch delete selected images.');
+    } finally {
+      setIsBatchDeleting(false);
     }
   };
 
@@ -470,30 +505,68 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
           <span className="font-medium text-blue-900 tabular-nums dark:text-blue-200">
             {selectedPaths.size} image{selectedPaths.size === 1 ? '' : 's'} selected
           </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleCopySelectedUrls()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700"
-            >
-              {copiedKey === 'batch-urls' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedKey === 'batch-urls' ? 'Copied URLs' : 'Copy URLs'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleCopySelectedJson()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-blue-300 bg-white px-3 py-1.5 font-medium text-blue-900 hover:bg-blue-50 dark:border-blue-800 dark:bg-slate-900 dark:text-blue-200"
-            >
-              {copiedKey === 'batch-json' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedKey === 'batch-json' ? 'Copied JSON' : 'Copy JSON'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedPaths(new Set())}
-              className="px-2 py-1 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-            >
-              Clear
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {confirmBatchDelete ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 dark:border-red-900/60 dark:bg-red-950/60">
+                <span className="font-medium text-red-700 dark:text-red-300">
+                  Permanently delete {selectedPaths.size} file{selectedPaths.size === 1 ? '' : 's'} from GitHub?
+                </span>
+                <button
+                  type="button"
+                  disabled={isBatchDeleting}
+                  onClick={() => void executeBatchDelete()}
+                  className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {isBatchDeleting ? 'Deleting...' : `Confirm Delete (${selectedPaths.size})`}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBatchDeleting}
+                  onClick={() => setConfirmBatchDelete(false)}
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleCopySelectedUrls()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700"
+                >
+                  {copiedKey === 'batch-urls' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedKey === 'batch-urls' ? 'Copied URLs' : 'Copy URLs'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopySelectedJson()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-blue-300 bg-white px-3 py-1.5 font-medium text-blue-900 hover:bg-blue-50 dark:border-blue-800 dark:bg-slate-900 dark:text-blue-200"
+                >
+                  {copiedKey === 'batch-json' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedKey === 'batch-json' ? 'Copied JSON' : 'Copy JSON'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBatchDelete(true)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 dark:border-red-900"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete ({selectedPaths.size})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPaths(new Set());
+                    setConfirmBatchDelete(false);
+                  }}
+                  className="px-2 py-1 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                >
+                  Clear
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -702,6 +775,17 @@ export const AssetLibraryView: React.FC<AssetLibraryViewProps> = ({
                           className="rounded-md border border-slate-200 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           Details
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${img.name}`}
+                          onClick={() => {
+                            setInspectedItem(img);
+                            setConfirmDeletePath(img.path);
+                          }}
+                          className="rounded-md border border-red-200 p-1 text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </td>

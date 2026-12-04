@@ -485,3 +485,324 @@ export async function deleteImageFromGitHub(params: {
     throw new Error(await parseGitHubError(res));
   }
 }
+
+export async function deleteMultipleFilesFromGitHub(params: {
+  token: string;
+  owner: string;
+  repo: string;
+  branch: string;
+  paths: string[];
+  commitMessage?: string;
+}): Promise<void> {
+  const { token, owner, repo, branch, paths, commitMessage } = params;
+  const cleanPaths = Array.from(new Set(paths.map((p) => p.replace(/^\/+/, '')).filter(Boolean)));
+  if (cleanPaths.length === 0) return;
+
+  // 1. Get branch ref -> latest commit SHA
+  const refRes = await fetch(
+    `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/ref/heads/${encodeRepoPath(branch)}`,
+    { headers: getHeaders(token) }
+  );
+  if (!refRes.ok) {
+    throw new Error(await parseGitHubError(refRes));
+  }
+  const refData = (await refRes.json()) as { object?: { sha?: string } };
+  const headCommitSha = refData.object?.sha;
+  if (!headCommitSha) {
+    throw new Error('Unable to resolve branch HEAD commit for batch delete.');
+  }
+
+  // 2. Get base tree SHA from HEAD commit
+  const commitRes = await fetch(
+    `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/commits/${headCommitSha}`,
+    { headers: getHeaders(token) }
+  );
+  if (!commitRes.ok) {
+    throw new Error(await parseGitHubError(commitRes));
+  }
+  const commitData = (await commitRes.json()) as { tree?: { sha?: string } };
+  const baseTreeSha = commitData.tree?.sha;
+  if (!baseTreeSha) {
+    throw new Error('Unable to resolve base git tree for batch delete.');
+  }
+
+  // 3. Create new tree deleting all selected paths (sha: null) in one atomic commit
+  const treeRes = await fetch(
+    `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees`,
+    {
+      method: 'POST',
+      headers: {
+        ...getHeaders(token),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        base_tree: baseTreeSha,
+        tree: cleanPaths.map((filePath) => ({
+          path: filePath,
+          mode: '100644',
+          type: 'blob',
+          sha: null,
+        })),
+      }),
+    }
+  );
+  if (!treeRes.ok) {
+    throw new Error(await parseGitHubError(treeRes));
+  }
+  const treeData = (await treeRes.json()) as { sha?: string };
+  if (!treeData.sha) {
+    throw new Error('Failed to create updated git tree.');
+  }
+
+  // 4. Create commit & update branch ref
+  const newCommitRes = await fetch(
+    `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/commits`,
+    {
+      method: 'POST',
+      headers: {
+        ...getHeaders(token),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: commitMessage || `Batch delete ${cleanPaths.length} files via GitCDN Studio`,
+        tree: treeData.sha,
+        parents: [headCommitSha],
+      }),
+    }
+  );
+  if (!newCommitRes.ok) {
+    throw new Error(await parseGitHubError(newCommitRes));
+  }
+  const newCommitData = (await newCommitRes.json()) as { sha?: string };
+  if (!newCommitData.sha) {
+    throw new Error('Failed to create batch delete commit.');
+  }
+
+  const updateRefRes = await fetch(
+    `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/refs/heads/${encodeRepoPath(branch)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        ...getHeaders(token),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ sha: newCommitData.sha, force: false }),
+    }
+  );
+  if (!updateRefRes.ok) {
+    throw new Error(await parseGitHubError(updateRefRes));
+  }
+}
+
+export interface RepoLivePageEntry {
+  slug: string;
+  path: string;
+  sha: string;
+  name: string;
+  ownerLabel: string;
+  updatedAt: number;
+  cdnUrl: string;
+  rawUrl: string;
+}
+
+interface LiveRegistryJson {
+  pages?: Record<
+    string,
+    {
+      slug?: string;
+      name?: string;
+      ownerLabel?: string;
+      path?: string;
+      updatedAt?: number;
+    }
+  >;
+}
+
+export async function listRepoLivePages(
+  token: string,
+  owner: string,
+  repo: string,
+  branch: string
+): Promise<RepoLivePageEntry[]> {
+  const treeRes = await fetch(
+    `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+    { headers: getHeaders(token) }
+  );
+
+  if (treeRes.status === 404 || treeRes.status === 409 || !treeRes.ok) {
+    return [];
+  }
+
+  const treeData = (await treeRes.json()) as {
+    tree?: Array<{ path: string; type: string; sha: string }>;
+  };
+
+  let registryMap: LiveRegistryJson['pages'] = {};
+  const hasRegistry = (treeData.tree ?? []).some(
+    (item) => item.type === 'blob' && item.path === 'live-page/registry.json'
+  );
+
+  if (hasRegistry) {
+    try {
+      const regRes = await fetch(
+        `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/live-page/registry.json?ref=${encodeURIComponent(branch)}`,
+        { headers: getHeaders(token) }
+      );
+      if (regRes.ok) {
+        const regJson = (await regRes.json()) as { content?: string };
+        if (regJson.content) {
+          const parsed = JSON.parse(base64ToTextUtf8(regJson.content)) as LiveRegistryJson;
+          if (parsed && parsed.pages && typeof parsed.pages === 'object') {
+            registryMap = parsed.pages;
+          }
+        }
+      }
+    } catch {
+      // ignore invalid registry JSON and fall back to folder scanning
+    }
+  }
+
+  const entries: RepoLivePageEntry[] = [];
+  for (const item of treeData.tree ?? []) {
+    if (item.type !== 'blob') continue;
+    const match = item.path.match(/^live-page\/([a-zA-Z0-9_-]{2,64})\/index\.html$/);
+    if (!match?.[1]) continue;
+    const slug = match[1];
+    const meta = registryMap?.[slug];
+    entries.push({
+      slug,
+      path: item.path,
+      sha: item.sha,
+      name: meta?.name?.trim() || slug,
+      ownerLabel: meta?.ownerLabel?.trim() || owner,
+      updatedAt: typeof meta?.updatedAt === 'number' ? meta.updatedAt : 0,
+      cdnUrl: buildJsDelivrUrl(owner, repo, branch, item.path),
+      rawUrl: buildRawGitHubUrl(owner, repo, branch, item.path),
+    });
+  }
+
+  entries.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0) || a.slug.localeCompare(b.slug));
+  return entries;
+}
+
+export async function upsertLiveRegistryInGitHub(params: {
+  token: string;
+  owner: string;
+  repo: string;
+  branch: string;
+  entry: {
+    slug: string;
+    name: string;
+    ownerLabel: string;
+    path: string;
+    updatedAt: number;
+  };
+  removeSlug?: string;
+}): Promise<void> {
+  const { token, owner, repo, branch, entry, removeSlug } = params;
+  const regPath = 'live-page/registry.json';
+
+  let existingSha: string | null = null;
+  let pages: Record<
+    string,
+    { slug: string; name: string; ownerLabel: string; path: string; updatedAt: number }
+  > = {};
+
+  try {
+    const res = await fetch(
+      `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${regPath}?ref=${encodeURIComponent(branch)}`,
+      { headers: getHeaders(token) }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { sha?: string; content?: string };
+      existingSha = data.sha ?? null;
+      if (data.content) {
+        const parsed = JSON.parse(base64ToTextUtf8(data.content)) as LiveRegistryJson;
+        if (parsed?.pages && typeof parsed.pages === 'object') {
+          for (const [k, v] of Object.entries(parsed.pages)) {
+            if (v && typeof v === 'object') {
+              pages[k] = {
+                slug: v.slug || k,
+                name: v.name || k,
+                ownerLabel: v.ownerLabel || owner,
+                path: v.path || `live-page/${k}/index.html`,
+                updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : 0,
+              };
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // start fresh registry if unreadable
+  }
+
+  if (removeSlug && removeSlug !== entry.slug) {
+    delete pages[removeSlug];
+  }
+  pages[entry.slug] = entry;
+
+  await uploadTextFileToGitHub({
+    token,
+    owner,
+    repo,
+    branch,
+    fullPath: regPath,
+    contentText: JSON.stringify({ updatedAt: Date.now(), pages }, null, 2),
+    knownSha: existingSha,
+    commitMessage: `Update live URL registry (${entry.slug})`,
+  });
+}
+
+export async function deleteLivePageFromGitHub(params: {
+  token: string;
+  owner: string;
+  repo: string;
+  branch: string;
+  slug: string;
+  sha?: string;
+}): Promise<void> {
+  const { token, owner, repo, branch, slug, sha } = params;
+  const fullPath = `live-page/${slug}/index.html`;
+  const targetSha = sha || (await getExistingFileSha(token, owner, repo, branch, fullPath));
+  if (targetSha) {
+    await deleteImageFromGitHub({
+      token,
+      owner,
+      repo,
+      branch,
+      fullPath,
+      sha: targetSha,
+    });
+  }
+
+  // Also clean up registry entry if present
+  try {
+    const regPath = 'live-page/registry.json';
+    const res = await fetch(
+      `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${regPath}?ref=${encodeURIComponent(branch)}`,
+      { headers: getHeaders(token) }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { sha?: string; content?: string };
+      if (data.content && data.sha) {
+        const parsed = JSON.parse(base64ToTextUtf8(data.content)) as LiveRegistryJson;
+        if (parsed?.pages && parsed.pages[slug]) {
+          delete parsed.pages[slug];
+          await uploadTextFileToGitHub({
+            token,
+            owner,
+            repo,
+            branch,
+            fullPath: regPath,
+            contentText: JSON.stringify({ updatedAt: Date.now(), pages: parsed.pages }, null, 2),
+            knownSha: data.sha,
+            commitMessage: `Remove ${slug} from live URL registry`,
+          });
+        }
+      }
+    }
+  } catch {
+    // registry cleanup is best-effort
+  }
+}

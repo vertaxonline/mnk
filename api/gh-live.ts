@@ -26,6 +26,29 @@ function isSafePath(val: string): boolean {
   return /^[a-zA-Z0-9._/-]{1,200}$/.test(val) && !val.includes('..');
 }
 
+function resolveDefaultRepo(): { owner: string; repo: string; branch: string } {
+  const combined = (process.env.LIVE_GH_REPO || process.env.VITE_LIVE_GH_REPO || '').trim();
+  if (combined) {
+    const parts = combined.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      return {
+        owner: parts[0],
+        repo: parts[1],
+        branch: parts.slice(2).join('/') || 'main',
+      };
+    }
+  }
+
+  const vOwner = (process.env.VERCEL_GIT_REPO_OWNER || '').trim();
+  const vRepo = (process.env.VERCEL_GIT_REPO_SLUG || '').trim();
+  const vBranch = (process.env.VERCEL_GIT_COMMIT_REF || 'main').trim();
+  if (vOwner && vRepo) {
+    return { owner: vOwner, repo: vRepo, branch: vBranch || 'main' };
+  }
+
+  return { owner: '', repo: '', branch: 'main' };
+}
+
 export default async function handler(req: VercelReq, res: VercelRes) {
   res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=5, stale-while-revalidate=25');
 
@@ -35,13 +58,29 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     return;
   }
 
-  const owner = getQueryString(req.query, 'owner').trim();
-  const repo = getQueryString(req.query, 'repo').trim();
-  const branch = (getQueryString(req.query, 'branch') || 'main').trim();
-  const filePath = (getQueryString(req.query, 'path') || 'live-page/index.html')
-    .replace(/^\/+/, '')
-    .trim();
+  const fallback = resolveDefaultRepo();
+  const owner = (getQueryString(req.query, 'owner') || fallback.owner).trim();
+  const repo = (getQueryString(req.query, 'repo') || fallback.repo).trim();
+  const branch = (getQueryString(req.query, 'branch') || fallback.branch || 'main').trim();
+  const slugParam = getQueryString(req.query, 'slug').trim();
+  const rawPath = getQueryString(req.query, 'path').replace(/^\/+/, '').trim();
+  const listRegistry = getQueryString(req.query, 'list') === '1';
+
+  const filePath = listRegistry
+    ? 'live-page/registry.json'
+    : rawPath || (slugParam ? `live-page/${slugParam}/index.html` : 'live-page/index.html');
   const lastSha = getQueryString(req.query, 'lastSha').trim();
+
+  if (!owner || !repo) {
+    res.status(200).json({
+      ok: false,
+      missingRepo: true,
+      exists: false,
+      changed: false,
+      html: '',
+    });
+    return;
+  }
 
   if (!isSafeSlug(owner) || !isSafeSlug(repo) || !isSafePath(branch) || !isSafePath(filePath)) {
     res.status(400).json({ error: 'Invalid repository parameters' });
@@ -87,7 +126,14 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     });
 
     if (rawRes.status === 404) {
-      res.status(200).json({ ok: true, exists: false, changed: false, commitSha, html: '' });
+      res.status(200).json({
+        ok: true,
+        exists: false,
+        changed: false,
+        commitSha,
+        html: '',
+        registry: listRegistry ? {} : undefined,
+      });
       return;
     }
 
@@ -96,13 +142,35 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       return;
     }
 
-    const html = await rawRes.text();
+    const content = await rawRes.text();
+    if (listRegistry) {
+      let parsed: unknown = {};
+      try {
+        parsed = JSON.parse(content);
+      } catch {
+        parsed = {};
+      }
+      res.status(200).json({
+        ok: true,
+        exists: true,
+        commitSha: commitSha || 'branch',
+        owner,
+        repo,
+        branch,
+        registry: parsed,
+      });
+      return;
+    }
+
     res.status(200).json({
       ok: true,
       exists: true,
       changed: true,
       commitSha: commitSha || 'branch',
-      html,
+      owner,
+      repo,
+      branch,
+      html: content,
     });
   } catch (err) {
     res.status(500).json({

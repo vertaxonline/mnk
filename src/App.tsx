@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Cloud,
   FolderGit2,
+  Globe,
   Image as ImageIcon,
   ImagePlus,
   KeyRound,
@@ -44,28 +45,35 @@ import {
   commitMitLicense,
   createPublicMitRepository,
   deleteImageFromGitHub,
+  deleteLivePageFromGitHub,
+  deleteMultipleFilesFromGitHub,
   listRepoImages,
+  listRepoLivePages,
   listUserRepositories,
   verifyGitHubToken,
   type GitHubRepo,
   type GitHubUser,
   type MitLicenseStatus,
   type RepoImageItem,
+  type RepoLivePageEntry,
 } from './lib/githubApi';
+import { extractLiveRouteFromLocation } from './lib/liveSlugUtils';
 import { TokenVaultView } from './components/TokenVaultView';
 import { RepoLicenseView } from './components/RepoLicenseView';
 import { BulkUploaderView } from './components/BulkUploaderView';
 import { AssetLibraryView } from './components/AssetLibraryView';
 import { ExternalHostView } from './components/ExternalHostView';
 import { PageBuilderView } from './components/PageBuilderView';
+import { LiveUrlsDirectoryView } from './components/LiveUrlsDirectoryView';
 
-type ActiveTab = 'upload' | 'library' | 'repo' | 'vault' | 'page' | ExternalProviderId;
+type ActiveTab = 'upload' | 'library' | 'repo' | 'vault' | 'page' | 'urls' | ExternalProviderId;
 
-const LiveQueryViewer: React.FC<{ ghRef: string; ghPath?: string }> = ({
+const LiveQueryViewer: React.FC<{ slug: string; ghRef: string; ghPath?: string }> = ({
+  slug,
   ghRef,
   ghPath = 'live-page/index.html',
 }) => {
-  const cacheKey = `gitcdn_live_cache:${ghRef}:${ghPath}`;
+  const cacheKey = `gitcdn_live_cache:${slug}:${ghRef}:${ghPath}`;
   const [bodyHtml, setBodyHtml] = useState<string>(() => {
     try {
       return sessionStorage.getItem(cacheKey) || '';
@@ -75,6 +83,9 @@ const LiveQueryViewer: React.FC<{ ghRef: string; ghPath?: string }> = ({
   });
   const [pageBg, setPageBg] = useState<string>('#ffffff');
   const [desktopMaxW, setDesktopMaxW] = useState<number>(390);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'not-found'>(() =>
+    bodyHtml ? 'ready' : 'loading'
+  );
 
   useEffect(() => {
     let active = true;
@@ -99,36 +110,91 @@ const LiveQueryViewer: React.FC<{ ghRef: string; ghPath?: string }> = ({
       const match = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
       const inner = match ? match[1] : html;
       const nextBody = inner.includes('<img') ? inner : '';
-      setBodyHtml(nextBody);
-      try {
-        if (nextBody) {
+      if (nextBody) {
+        setBodyHtml(nextBody);
+        setLoadState('ready');
+        try {
           sessionStorage.setItem(cacheKey, nextBody);
-        } else {
-          sessionStorage.removeItem(cacheKey);
+        } catch {
+          // ignore storage errors
         }
-      } catch {
-        // ignore storage errors
       }
     };
 
     const fetchOnce = async () => {
-      if (!ghRef) return;
-      const parts = ghRef.split('/');
-      if (parts.length < 3) return;
-      const owner = parts[0];
-      const repo = parts[1];
-      const branch = parts.slice(2).join('/');
       lastFetchAt = Date.now();
+      let foundContent = false;
 
+      // 1. Check Express live-page state first (works immediately on local/Node host)
       try {
-        const res = await fetch(
-          `/api/gh-live?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}&path=${encodeURIComponent(ghPath)}&lastSha=${encodeURIComponent(lastSha)}`,
-          { cache: 'no-store' }
-        );
+        const srvRes = await fetch(`/api/live-page/${encodeURIComponent(slug)}/state`, {
+          cache: 'no-store',
+        });
+        const srvCt = srvRes.headers.get('content-type') || '';
+        if (srvRes.ok && srvCt.includes('application/json')) {
+          const srvJson = (await srvRes.json()) as {
+            exists?: boolean;
+            innerHtml?: string;
+            pageBg?: string;
+            title?: string;
+          };
+          if (srvJson.exists && srvJson.innerHtml) {
+            if (!active) return;
+            if (srvJson.pageBg) setPageBg(srvJson.pageBg);
+            setBodyHtml(srvJson.innerHtml);
+            setLoadState('ready');
+            foundContent = true;
+            try {
+              sessionStorage.setItem(cacheKey, srvJson.innerHtml);
+            } catch {
+              // ignore storage errors
+            }
+            return;
+          }
+        }
+      } catch {
+        // Express route not running (e.g., Vercel static/serverless)
+      }
+
+      // 2. Determine target GitHub repo (explicit ?gh=..., local preferences, or server default)
+      let owner = '';
+      let repo = '';
+      let branch = 'main';
+      if (ghRef) {
+        const parts = ghRef.split('/').filter(Boolean);
+        if (parts.length >= 2) {
+          owner = parts[0];
+          repo = parts[1];
+          branch = parts.slice(2).join('/') || 'main';
+        }
+      } else {
+        const localPrefs = loadRepoPreferences();
+        if (localPrefs.owner && localPrefs.repo) {
+          owner = localPrefs.owner;
+          repo = localPrefs.repo;
+          branch = localPrefs.branch || 'main';
+        }
+      }
+
+      // 3. Query /api/gh-live (works with explicit repo OR Vercel auto env vars)
+      try {
+        const params = new URLSearchParams();
+        if (owner && repo) {
+          params.set('owner', owner);
+          params.set('repo', repo);
+          params.set('branch', branch);
+        }
+        if (slug) params.set('slug', slug);
+        params.set('path', ghPath);
+        if (lastSha) params.set('lastSha', lastSha);
+
+        const res = await fetch(`/api/gh-live?${params.toString()}`, { cache: 'no-store' });
         const contentType = res.headers.get('content-type') || '';
         if (res.ok && contentType.includes('application/json')) {
           const json = (await res.json()) as {
             ok?: boolean;
+            missingRepo?: boolean;
+            exists?: boolean;
             changed?: boolean;
             commitSha?: string;
             html?: string;
@@ -136,29 +202,46 @@ const LiveQueryViewer: React.FC<{ ghRef: string; ghPath?: string }> = ({
           if (json.commitSha) lastSha = json.commitSha;
           if (json.changed && json.html) {
             applyHtml(json.html);
+            foundContent = true;
+            return;
           }
-          return;
+          if (json.exists === true && !json.changed) {
+            foundContent = true;
+            return;
+          }
+          if (json.exists === false && !json.missingRepo && active && !foundContent && !bodyHtml) {
+            setLoadState('not-found');
+          }
         }
       } catch {
         // fallback below if /api/gh-live endpoint is unavailable
       }
 
-      try {
-        const cleanPath = ghPath
-          .split('/')
-          .filter(Boolean)
-          .map((s) => encodeURIComponent(s))
-          .join('/');
-        const rawRes = await fetch(
-          `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${cleanPath}`,
-          { cache: 'no-store' }
-        );
-        if (rawRes.ok) {
-          const html = await rawRes.text();
-          applyHtml(html);
+      // 4. Direct raw.githubusercontent.com fallback if owner/repo/branch is known
+      if (owner && repo) {
+        try {
+          const cleanPath = ghPath
+            .split('/')
+            .filter(Boolean)
+            .map((s) => encodeURIComponent(s))
+            .join('/');
+          const rawRes = await fetch(
+            `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${cleanPath}`,
+            { cache: 'no-store' }
+          );
+          if (rawRes.ok) {
+            const html = await rawRes.text();
+            applyHtml(html);
+            foundContent = true;
+            return;
+          }
+        } catch {
+          // ignore transient network error
         }
-      } catch {
-        // ignore transient network error
+      }
+
+      if (active && !foundContent && !bodyHtml) {
+        setLoadState('not-found');
       }
     };
 
@@ -177,7 +260,29 @@ const LiveQueryViewer: React.FC<{ ghRef: string; ghPath?: string }> = ({
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
     };
-  }, [ghRef, ghPath, cacheKey]);
+  }, [slug, ghRef, ghPath, cacheKey]);
+
+  if (!bodyHtml && loadState === 'not-found') {
+    return (
+      <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-slate-50 px-6 text-center text-slate-800">
+        <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+            <Globe className="h-5 w-5" />
+          </div>
+          <h1 className="text-base font-semibold text-slate-900">/{slug}</h1>
+          <p className="mt-1.5 text-xs text-slate-600">
+            This live page has not been synced yet or does not exist. Open the Studio workspace to publish or check Live URLs.
+          </p>
+          <a
+            href="/"
+            className="mt-4 inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Go to Studio
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ background: pageBg }} className="min-h-dvh w-full">
@@ -199,14 +304,13 @@ const LiveQueryViewer: React.FC<{ ghRef: string; ghPath?: string }> = ({
 };
 
 export default function App() {
-  const params = new URLSearchParams(window.location.search);
-  const pathMatch = window.location.pathname.match(/^\/live\/([a-zA-Z0-9_-]{2,64})\/?$/);
-  const liveId = params.get('live') || pathMatch?.[1] || null;
-  const ghRef = params.get('gh') ?? '';
-  const ghPath = params.get('p') || 'live-page/index.html';
+  const { liveId, ghRef, ghPath } = extractLiveRouteFromLocation(
+    window.location.pathname,
+    window.location.search
+  );
 
   if (liveId) {
-    return <LiveQueryViewer ghRef={ghRef} ghPath={ghPath} />;
+    return <LiveQueryViewer slug={liveId} ghRef={ghRef} ghPath={ghPath} />;
   }
 
   return <StudioWorkspace />;
@@ -247,6 +351,7 @@ function StudioWorkspace() {
 
   const [images, setImages] = useState<RepoImageItem[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
+  const [repoLivePages, setRepoLivePages] = useState<RepoLivePageEntry[]>([]);
   const [isLoadingImages, setIsLoadingImages] = useState(false);
   const [imagesError, setImagesError] = useState<string | null>(null);
 
@@ -281,6 +386,7 @@ function StudioWorkspace() {
       if (!owner || !repo) {
         setImages([]);
         setFolders([]);
+        setRepoLivePages([]);
         setMitStatus(null);
         return;
       }
@@ -290,13 +396,15 @@ function StudioWorkspace() {
       setImagesError(null);
 
       try {
-        const [licenseRes, treeRes] = await Promise.all([
+        const [licenseRes, treeRes, livePagesRes] = await Promise.all([
           checkMitLicense(activeToken, owner, repo, branch),
           listRepoImages(activeToken, owner, repo, branch),
+          listRepoLivePages(activeToken, owner, repo, branch).catch(() => []),
         ]);
         setMitStatus(licenseRes);
         setImages(treeRes.images);
         setFolders(treeRes.folders);
+        setRepoLivePages(livePagesRes);
       } catch (err) {
         setImagesError(err instanceof Error ? err.message : 'Unable to fetch repository contents.');
       } finally {
@@ -306,6 +414,12 @@ function StudioWorkspace() {
     },
     []
   );
+
+  const refreshRepoLivePages = useCallback(async () => {
+    if (!token || !prefs.owner || !prefs.repo) return;
+    const entries = await listRepoLivePages(token, prefs.owner, prefs.repo, prefs.branch);
+    setRepoLivePages(entries);
+  }, [token, prefs.owner, prefs.repo, prefs.branch]);
 
   const initializeSession = useCallback(
     async (plainToken: string) => {
@@ -361,7 +475,8 @@ function StudioWorkspace() {
             curr === 'imgbb' ||
             curr === 'imagekit' ||
             curr === 'cloudinary' ||
-            curr === 'page'
+            curr === 'page' ||
+            curr === 'urls'
               ? curr
               : 'upload'
           );
@@ -370,7 +485,8 @@ function StudioWorkspace() {
             curr === 'imgbb' ||
             curr === 'imagekit' ||
             curr === 'cloudinary' ||
-            curr === 'page'
+            curr === 'page' ||
+            curr === 'urls'
               ? curr
               : 'repo'
           );
@@ -435,6 +551,7 @@ function StudioWorkspace() {
     setRepos([]);
     setImages([]);
     setFolders([]);
+    setRepoLivePages([]);
     setMitStatus(null);
     setAuthError(null);
     setHostCredentials(null);
@@ -451,6 +568,7 @@ function StudioWorkspace() {
     setRepos([]);
     setImages([]);
     setFolders([]);
+    setRepoLivePages([]);
     setMitStatus(null);
     setAuthError(null);
     setActiveTab('vault');
@@ -577,6 +695,39 @@ function StudioWorkspace() {
     setImages((prev) => prev.filter((img) => img.path !== item.path));
   };
 
+  const handleDeleteMultipleImages = async (items: RepoImageItem[]) => {
+    if (!token || !prefs.owner || !prefs.repo || items.length === 0) return;
+    const paths = items.map((i) => i.path);
+    await deleteMultipleFilesFromGitHub({
+      token,
+      owner: prefs.owner,
+      repo: prefs.repo,
+      branch: prefs.branch,
+      paths,
+      commitMessage: `Batch delete ${paths.length} images via GitCDN Studio`,
+    });
+    const deletedSet = new Set(paths);
+    setImages((prev) => prev.filter((img) => !deletedSet.has(img.path)));
+  };
+
+  const handleDeleteRepoLivePage = async (entry: RepoLivePageEntry) => {
+    if (!token || !prefs.owner || !prefs.repo) return;
+    await deleteLivePageFromGitHub({
+      token,
+      owner: prefs.owner,
+      repo: prefs.repo,
+      branch: prefs.branch,
+      slug: entry.slug,
+      sha: entry.sha,
+    });
+    try {
+      await fetch(`/api/live-page/${encodeURIComponent(entry.slug)}`, { method: 'DELETE' });
+    } catch {
+      // ignore if Express endpoint isn't running
+    }
+    setRepoLivePages((prev) => prev.filter((p) => p.slug !== entry.slug));
+  };
+
   const existingImageCountsByFolder = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const img of images) {
@@ -650,13 +801,15 @@ function StudioWorkspace() {
           ? 'Repository & MIT License'
           : activeTab === 'page'
             ? 'Page'
-            : activeTab === 'imgbb'
-              ? 'ImgBB Direct Host'
-              : activeTab === 'imagekit'
-                ? 'ImageKit CDN'
-                : activeTab === 'cloudinary'
-                  ? 'Cloudinary CDN'
-                  : 'Encrypted Token Vault';
+            : activeTab === 'urls'
+              ? 'Live URLs'
+              : activeTab === 'imgbb'
+                ? 'ImgBB Direct Host'
+                : activeTab === 'imagekit'
+                  ? 'ImageKit CDN'
+                  : activeTab === 'cloudinary'
+                    ? 'Cloudinary CDN'
+                    : 'Encrypted Token Vault';
 
   const isExternalTab =
     activeTab === 'imgbb' || activeTab === 'imagekit' || activeTab === 'cloudinary';
@@ -761,6 +914,12 @@ function StudioWorkspace() {
                 label: 'Page',
                 icon: Smartphone,
               })}
+              {renderNavButton({
+                id: 'urls',
+                label: 'Live URLs',
+                icon: Globe,
+                count: repoLivePages.length > 0 ? repoLivePages.length : undefined,
+              })}
             </div>
           </div>
 
@@ -854,7 +1013,7 @@ function StudioWorkspace() {
               <span className="hidden text-slate-400 sm:inline">
                 {isExternalTab
                   ? 'Free Image Hosts'
-                  : activeTab === 'page'
+                  : activeTab === 'page' || activeTab === 'urls'
                     ? 'Mobile Designer'
                     : prefs.owner && prefs.repo && isUnlocked
                       ? `${prefs.owner}/${prefs.repo}`
@@ -990,6 +1149,7 @@ function StudioWorkspace() {
                   }
                 }}
                 onDeleteImage={handleDeleteImage}
+                onDeleteMultipleImages={handleDeleteMultipleImages}
                 onNavigateUpload={() => navigateTo('upload')}
                 onNavigateRepo={() => navigateTo('repo')}
               />
@@ -1020,13 +1180,29 @@ function StudioWorkspace() {
                 repo={prefs.repo}
                 branch={prefs.branch}
                 repoImages={images}
+                repoLivePages={repoLivePages}
+                creatorLabel={githubUser?.login || prefs.copyrightHolder || ''}
                 externalHistory={externalHistory}
                 sidebarHidden={sidebarHidden}
                 onToggleSidebar={() => setSidebarHidden((prev) => !prev)}
                 darkMode={darkMode}
                 onToggleDarkMode={() => setDarkMode((prev) => !prev)}
                 onSavedToGitHub={handleUploadComplete}
+                onRefreshLivePages={refreshRepoLivePages}
                 onNavigateVault={() => navigateTo('vault')}
+              />
+            )}
+
+            {activeTab === 'urls' && (
+              <LiveUrlsDirectoryView
+                isUnlocked={isUnlocked}
+                owner={prefs.owner}
+                repo={prefs.repo}
+                branch={prefs.branch}
+                repoLivePages={repoLivePages}
+                onRefreshRepoLivePages={refreshRepoLivePages}
+                onDeleteRepoLivePage={handleDeleteRepoLivePage}
+                onOpenInBuilder={() => navigateTo('page')}
               />
             )}
           </div>

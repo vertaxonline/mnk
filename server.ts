@@ -16,14 +16,64 @@ interface LivePageRoom {
   deviceWidth: number;
   count: number;
   title: string;
+  ownerLabel: string;
+  ghRef: string;
+  ghPath: string;
   version: number;
   updatedAt: number;
 }
 
 const livePages = new Map<string, LivePageRoom>();
+const LIVE_CACHE_FILE = path.resolve(__dirname, '.gitcdn-live-pages.json');
+
+try {
+  if (fs.existsSync(LIVE_CACHE_FILE)) {
+    const raw = fs.readFileSync(LIVE_CACHE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as LivePageRoom[];
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item.id === 'string') {
+          livePages.set(item.id, item);
+        }
+      }
+    }
+  }
+} catch {
+  // ignore local cache restore errors
+}
+
+function persistLivePagesToDisk() {
+  try {
+    const arr = Array.from(livePages.values()).slice(-120);
+    fs.writeFileSync(LIVE_CACHE_FILE, JSON.stringify(arr), 'utf-8');
+  } catch {
+    // ignore ephemeral filesystem errors
+  }
+}
+
+function resolveDefaultGitHubRepo(): { owner: string; repo: string; branch: string } {
+  const combined = (process.env.LIVE_GH_REPO || process.env.VITE_LIVE_GH_REPO || '').trim();
+  if (combined) {
+    const parts = combined.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      return {
+        owner: parts[0],
+        repo: parts[1],
+        branch: parts.slice(2).join('/') || 'main',
+      };
+    }
+  }
+  const vOwner = (process.env.VERCEL_GIT_REPO_OWNER || '').trim();
+  const vRepo = (process.env.VERCEL_GIT_REPO_SLUG || '').trim();
+  const vBranch = (process.env.VERCEL_GIT_COMMIT_REF || 'main').trim();
+  if (vOwner && vRepo) {
+    return { owner: vOwner, repo: vRepo, branch: vBranch || 'main' };
+  }
+  return { owner: '', repo: '', branch: 'main' };
+}
 
 function isValidRoomId(id: string): boolean {
-  return /^[a-zA-Z0-9_-]{4,48}$/.test(id);
+  return /^[a-zA-Z0-9_-]{2,48}$/.test(id);
 }
 
 function escapeHtmlAttr(str: string): string {
@@ -208,7 +258,7 @@ async function startServer() {
   app.use(express.json({ limit: '2mb' }));
 
   app.post('/api/live-page/:id', (req, res) => {
-    const id = req.params.id;
+    const id = req.params.id.toLowerCase();
     if (!isValidRoomId(id)) {
       res.status(400).json({ error: 'Invalid room ID' });
       return;
@@ -220,6 +270,9 @@ async function startServer() {
       deviceWidth?: number;
       count?: number;
       title?: string;
+      ownerLabel?: string;
+      ghRef?: string;
+      ghPath?: string;
     };
 
     const existing = livePages.get(id);
@@ -230,7 +283,10 @@ async function startServer() {
       pageBg: typeof body.pageBg === 'string' ? body.pageBg : '#ffffff',
       deviceWidth: typeof body.deviceWidth === 'number' ? body.deviceWidth : 390,
       count: typeof body.count === 'number' ? body.count : 0,
-      title: typeof body.title === 'string' ? body.title : 'Live Mobile View',
+      title: typeof body.title === 'string' ? body.title : id,
+      ownerLabel: typeof body.ownerLabel === 'string' ? body.ownerLabel : '',
+      ghRef: typeof body.ghRef === 'string' ? body.ghRef : '',
+      ghPath: typeof body.ghPath === 'string' ? body.ghPath : `live-page/${id}/index.html`,
       version: nextVersion,
       updatedAt: Date.now(),
     };
@@ -242,13 +298,44 @@ async function startServer() {
       const oldestKey = livePages.keys().next().value;
       if (oldestKey) livePages.delete(oldestKey);
     }
+    persistLivePagesToDisk();
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, version: room.version, updatedAt: room.updatedAt });
   });
 
+  app.get('/api/live-links', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const items = Array.from(livePages.values())
+      .map((r) => ({
+        slug: r.id,
+        title: r.title,
+        ownerLabel: r.ownerLabel,
+        ghRef: r.ghRef,
+        ghPath: r.ghPath,
+        count: r.count,
+        updatedAt: r.updatedAt,
+      }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    res.json({ ok: true, links: items });
+  });
+
+  app.get('/api/live-links/check', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const slug = typeof req.query.slug === 'string' ? req.query.slug.trim().toLowerCase() : '';
+    const exists = Boolean(slug && livePages.has(slug));
+    res.json({ ok: true, slug, exists });
+  });
+
+  app.delete('/api/live-page/:id', (req, res) => {
+    const id = req.params.id.toLowerCase();
+    livePages.delete(id);
+    persistLivePagesToDisk();
+    res.json({ ok: true });
+  });
+
   app.get('/api/live-page/:id/state', (req, res) => {
-    const id = req.params.id;
+    const id = req.params.id.toLowerCase();
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     if (!isValidRoomId(id)) {
       res.status(400).json({ exists: false });
@@ -267,20 +354,39 @@ async function startServer() {
       pageBg: room.pageBg,
       deviceWidth: room.deviceWidth,
       title: room.title,
+      ownerLabel: room.ownerLabel,
+      ghRef: room.ghRef,
+      ghPath: room.ghPath,
       innerHtml: room.innerHtml,
     });
   });
 
   app.get('/api/gh-live', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    const owner = typeof req.query.owner === 'string' ? req.query.owner.trim() : '';
-    const repo = typeof req.query.repo === 'string' ? req.query.repo.trim() : '';
-    const branch = typeof req.query.branch === 'string' && req.query.branch.trim() ? req.query.branch.trim() : 'main';
-    const filePath =
+    const fallbackRepo = resolveDefaultGitHubRepo();
+    const owner =
+      (typeof req.query.owner === 'string' ? req.query.owner.trim() : '') || fallbackRepo.owner;
+    const repo =
+      (typeof req.query.repo === 'string' ? req.query.repo.trim() : '') || fallbackRepo.repo;
+    const branch =
+      (typeof req.query.branch === 'string' && req.query.branch.trim()
+        ? req.query.branch.trim()
+        : fallbackRepo.branch) || 'main';
+    const slugParam = typeof req.query.slug === 'string' ? req.query.slug.trim() : '';
+    const listRegistry = req.query.list === '1';
+    const rawPath =
       typeof req.query.path === 'string' && req.query.path.trim()
         ? req.query.path.replace(/^\/+/, '').trim()
-        : 'live-page/index.html';
+        : '';
+    const filePath = listRegistry
+      ? 'live-page/registry.json'
+      : rawPath || (slugParam ? `live-page/${slugParam}/index.html` : 'live-page/index.html');
     const lastSha = typeof req.query.lastSha === 'string' ? req.query.lastSha.trim() : '';
+
+    if (!owner || !repo) {
+      res.json({ ok: false, missingRepo: true, exists: false, changed: false, html: '' });
+      return;
+    }
 
     if (
       !/^[a-zA-Z0-9._-]{1,100}$/.test(owner) ||
@@ -337,8 +443,35 @@ async function startServer() {
         return;
       }
 
-      const html = await rawRes.text();
-      res.json({ ok: true, exists: true, changed: true, commitSha: commitSha || 'branch', html });
+      const content = await rawRes.text();
+      if (listRegistry) {
+        let parsed: unknown = {};
+        try {
+          parsed = JSON.parse(content);
+        } catch {
+          parsed = {};
+        }
+        res.json({
+          ok: true,
+          exists: true,
+          commitSha: commitSha || 'branch',
+          owner,
+          repo,
+          branch,
+          registry: parsed,
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        exists: true,
+        changed: true,
+        commitSha: commitSha || 'branch',
+        owner,
+        repo,
+        branch,
+        html: content,
+      });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to fetch GitHub HTML.' });
     }
