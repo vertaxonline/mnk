@@ -80,6 +80,7 @@ import {
   getCroppedPixelDimensions,
   getPresetAspectRatio,
   getRotatedDimensions,
+  isDarkHexColor,
   normalizeRotation,
   renderBlockImageOutput,
   renderMobilePageToPng,
@@ -868,7 +869,7 @@ const RenderedBlockImage: React.FC<{
                 e.currentTarget.src = block.fallbackUrl;
               }
             }}
-            style={{
+              style={{
               position: 'absolute',
               left: '50%',
               top: '50%',
@@ -882,6 +883,36 @@ const RenderedBlockImage: React.FC<{
           />
         </div>
       </div>
+      {block.showCaption &&
+        block.captionStyle === 'overlay' &&
+        (block.captionTitle || block.captionSubtitle || block.ctaLabel || block.captionBadge) && (
+          <div
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(9,13,22,0) 32%, rgba(9,13,22,0.84) 100%)',
+            }}
+            className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-3.5"
+          >
+            {block.captionBadge && (
+              <span className="mb-1.5 self-start rounded bg-white/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-xs">
+                {block.captionBadge}
+              </span>
+            )}
+            {block.captionTitle && (
+              <div className="text-[15px] leading-tight font-extrabold tracking-tight text-white drop-shadow-xs">
+                {block.captionTitle}
+              </div>
+            )}
+            {block.captionSubtitle && (
+              <div className="mt-0.5 text-[11px] text-slate-100/90">{block.captionSubtitle}</div>
+            )}
+            {block.ctaLabel && (
+              <span className="mt-2 self-start rounded-md bg-white px-2.5 py-1 text-[10px] font-bold text-slate-900 shadow-sm">
+                {block.ctaLabel}
+              </span>
+            )}
+          </div>
+        )}
     </div>
   );
 };
@@ -900,7 +931,7 @@ const RenderedCarouselBlock: React.FC<{
   const aspectRatio = block.carouselAspectRatio ?? '1:1';
   const cssAspect = aspectRatio.replace(':', ' / ');
   const slideRadius = Math.max(4, block.borderRadius);
-  const isDarkBg = pageBg === '#0f172a';
+  const isDarkBg = isDarkHexColor(pageBg);
   const shadowClass =
     block.shadow === 'elevated'
       ? 'shadow-md'
@@ -3030,12 +3061,15 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                           }
                         />
                         {blk.showCaption &&
+                          blk.captionStyle !== 'overlay' &&
                           (blk.captionTitle || blk.captionSubtitle || blk.ctaLabel) && (
                             <div className="px-1 pt-1.5 pb-0.5">
                               {blk.captionTitle && (
                                 <div
                                   className={`text-[11px] font-semibold ${
-                                    blk.frameBg === '#0f172a' || activeConfig.pageBg === '#0f172a'
+                                    isDarkHexColor(
+                                      blk.frameBg === 'transparent' ? activeConfig.pageBg : blk.frameBg
+                                    )
                                       ? 'text-white'
                                       : 'text-slate-900'
                                   }`}
@@ -3049,7 +3083,15 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                                 </div>
                               )}
                               {blk.ctaLabel && (
-                                <span className="mt-1 inline-block rounded bg-slate-900 px-2 py-0.5 text-[10px] font-medium text-white">
+                                <span
+                                  className={`mt-1 inline-block rounded px-2 py-0.5 text-[10px] font-medium ${
+                                    isDarkHexColor(
+                                      blk.frameBg === 'transparent' ? activeConfig.pageBg : blk.frameBg
+                                    )
+                                      ? 'bg-white text-slate-900'
+                                      : 'bg-slate-900 text-white'
+                                  }`}
+                                >
                                   {blk.ctaLabel}
                                 </span>
                               )}

@@ -33,6 +33,7 @@ export interface CuratedTemplateCandidate {
   desktopBlocks: MobileImageBlock[];
   desktopConfig: MobilePageConfig;
   accentLabel: string;
+  themeBg: string;
 }
 
 export interface PromptDirectives {
@@ -135,18 +136,18 @@ export function parseChatPromptDirectives(promptText: string): PromptDirectives 
     }
   }
 
-  const titleMatch = raw.match(/(?:title|name|brand)\s*[:=]\s*["']?([^,"\n]{2,40})["']?/i);
+  const titleMatch = raw.match(/(?:title|name|brand|heading)\s*[:=]\s*["']?([^,"\n]{2,40})["']?/i);
   const customTitle = titleMatch?.[1]?.trim() || null;
 
   return {
     requestedSlug,
     customTitle,
-    preferDark: /\b(dark|black|night|obsidian|cyber|midnight|neon)\b/.test(lower),
-    preferMotion: /\b(motion|animat|animate|kinetic|dynamic|move|float|ken|auto)\b/.test(lower),
-    preferBento: /\b(bento|magazine|editorial|showcase|layout|modern)\b/.test(lower),
+    preferDark: /\b(dark|black|night|obsidian|cyber|midnight|noir|emerald|velvet|neon)\b/.test(lower),
+    preferMotion: /\b(motion|animat|animate|kinetic|dynamic|move|float|ken|auto|runway)\b/.test(lower),
+    preferBento: /\b(bento|swiss|architect|mosaic|editorial|layout|modern)\b/.test(lower),
     preferSwipe: /\b(swipe|carousel|slider|strip|marquee|scroll)\b/.test(lower),
-    preferGrid: /\b(grid|catalog|shop|store|storefront|product)\b/.test(lower),
-    preferPolaroid: /\b(polaroid|collage|album|scrapbook|birthday|gift|story)\b/.test(lower),
+    preferGrid: /\b(grid|catalog|shop|store|storefront|product|commerce)\b/.test(lower),
+    preferPolaroid: /\b(polaroid|collage|album|scrapbook|birthday|gift|story|rose|blush|flower)\b/.test(lower),
     preferHalf: /\b(half|section|compact|strip-only|mini)\b/.test(lower),
   };
 }
@@ -163,6 +164,9 @@ const WIDE_HERO_TEMPLATES = new Set<PageTemplateId>([
   'half-panoramic-strip',
   'half-motion-kenburns-hero',
   'half-motion-orbit-banner',
+  'ultra-noir-flagship',
+  'ultra-runway-kinetic',
+  'ultra-boutique-storefront',
 ]);
 
 const PORTRAIT_LEAD_TEMPLATES = new Set<PageTemplateId>([
@@ -175,15 +179,20 @@ const PORTRAIT_LEAD_TEMPLATES = new Set<PageTemplateId>([
   'half-motion-floating-trio',
   'half-product-cards-2',
   'half-arched-trio',
+  'ultra-atelier-editorial',
+  'ultra-polaroid-scrapbook',
+  'ultra-blush-bloom',
 ]);
 
 /**
- * Arranges user images intelligently so wide banners get landscape photos,
- * editorial/product cards get portrait/square photos, and remaining items flow into carousels/grids.
+ * Arranges ALL project images intelligently so wide banners get landscape photos,
+ * portrait/square editorial frames get vertical/square shots, and all remaining items
+ * flow cleanly into runways, carousels & multi-row grids.
  */
 export function fitImagesToTemplate(
   templateId: PageTemplateId,
-  assets: ChatImageAsset[]
+  assets: ChatImageAsset[],
+  pinnedHeroId?: string | null
 ): {
   orderedInputs: TemplateInputImage[];
   fitSummary: string;
@@ -193,58 +202,60 @@ export function fitImagesToTemplate(
     return { orderedInputs: [], fitSummary: 'No images', slotAssignments: [] };
   }
 
-  const landscapes = [...assets]
+  const pinned = pinnedHeroId ? assets.find((a) => a.id === pinnedHeroId) : undefined;
+  const pool = pinned ? assets.filter((a) => a.id !== pinned.id) : assets;
+
+  const landscapes = [...pool]
     .filter((a) => a.orientation === 'landscape')
     .sort((a, b) => b.aspectRatio - a.aspectRatio);
-  const portraits = [...assets]
+  const portraits = [...pool]
     .filter((a) => a.orientation === 'portrait')
     .sort((a, b) => a.aspectRatio - b.aspectRatio);
-  const squares = assets.filter((a) => a.orientation === 'square');
+  const squares = pool.filter((a) => a.orientation === 'square');
 
   let ordered: ChatImageAsset[] = [];
   let fitSummary = '';
 
-  if (WIDE_HERO_TEMPLATES.has(templateId)) {
-    // Pick best wide banner first, then put squares/portraits in carousel & cards
-    const byWidest = [...assets].sort((a, b) => b.aspectRatio - a.aspectRatio);
+  if (pinned) {
+    const rest = templateId.startsWith('ultra-noir') || templateId.startsWith('ultra-boutique')
+      ? [...portraits, ...squares, ...landscapes]
+      : [...landscapes, ...portraits, ...squares];
+    ordered = [pinned, ...rest];
+    fitSummary = `Pinned Hero: ${pinned.sourceName} + all ${ordered.length} project image(s)`;
+  } else if (WIDE_HERO_TEMPLATES.has(templateId)) {
+    const byWidest = [...pool].sort((a, b) => b.aspectRatio - a.aspectRatio);
     const heroPick = landscapes[0] ?? byWidest[0];
     const rest = [...portraits, ...squares, ...landscapes.slice(1)].filter((a) => a.id !== heroPick.id);
     ordered = [heroPick, ...rest];
 
-    if (assets.length === 1) {
-      fitSummary = `Hero Banner: ${heroPick.sourceName} (${heroPick.orientation})`;
-    } else if (landscapes.length > 0) {
-      fitSummary = `Wide Hero: ${heroPick.sourceName} · Gallery/Strip: ${ordered.length - 1} fitted items`;
-    } else {
-      fitSummary = `Spotlight Hero: ${heroPick.sourceName} · Showcase: ${ordered.length - 1} cards`;
-    }
+    fitSummary =
+      assets.length === 1
+        ? `Hero: ${heroPick.sourceName} (${heroPick.orientation})`
+        : `Hero: ${heroPick.sourceName} (${heroPick.orientation}) · ${ordered.length} total fitted`;
   } else if (PORTRAIT_LEAD_TEMPLATES.has(templateId)) {
-    // Pick best vertical/square image for 4:5 lead slot, weave any wide banner mid-page
-    const leadPick = portraits[0] ?? squares[0] ?? assets[0];
+    const leadPick = portraits[0] ?? squares[0] ?? pool[0];
     const remainingPortraitsAndSq = [...portraits, ...squares].filter((a) => a.id !== leadPick.id);
-    // Insert first landscape at index 2 if available (where Editorial Lookbook places a wide spotlight!)
-    if (templateId === 'editorial-lookbook' && landscapes.length > 0) {
-      const head = [leadPick, ...(remainingPortraitsAndSq.slice(0, 1))];
-      const tail = [...remainingPortraitsAndSq.slice(1), ...landscapes.slice(1)];
-      ordered = [...head, landscapes[0], ...tail];
-      fitSummary = `Cover: ${leadPick.sourceName} · Wide Break: ${landscapes[0].sourceName}`;
-    } else {
-      ordered = [leadPick, ...remainingPortraitsAndSq, ...landscapes];
-      fitSummary = `Lead 4:5: ${leadPick.sourceName} · Sequence: ${ordered.length} balanced cards`;
-    }
+    ordered = [leadPick, ...remainingPortraitsAndSq, ...landscapes];
+    fitSummary = `Cover: ${leadPick.sourceName} (${leadPick.orientation}) · ${ordered.length} total fitted`;
   } else {
-    // Bento / Dark Drop / Polaroid / Circle Stories: lead with highest-resolution / square-balanced focal image
-    const byArea = [...assets].sort(
+    const byArea = [...pool].sort(
       (a, b) => (b.naturalWidth * b.naturalHeight || 1) - (a.naturalWidth * a.naturalHeight || 1)
     );
     const focal = squares[0] ?? byArea[0];
     const others = [...portraits, ...landscapes, ...squares].filter((a) => a.id !== focal.id);
     ordered = [focal, ...others];
-    fitSummary = `Focal Slot: ${focal.sourceName} (${focal.orientation}) + ${others.length} companion slots`;
+    fitSummary = `Mosaic Lead: ${focal.sourceName} · ${ordered.length} total fitted`;
   }
 
   const slotAssignments = ordered.slice(0, 4).map((item, idx) => ({
-    label: idx === 0 ? 'Primary Hero' : idx === 1 ? 'Slot 2' : idx === 2 ? 'Slot 3' : `Strip/Grid +${ordered.length - 3}`,
+    label:
+      idx === 0
+        ? 'Primary Hero'
+        : idx === 1
+          ? 'Slot 2'
+          : idx === 2
+            ? 'Slot 3'
+            : `All ${ordered.length} Items`,
     imageName: item.sourceName,
     orientation: item.orientation,
   }));
@@ -267,98 +278,82 @@ function chooseTemplateIdsForBatch(
   assets: ChatImageAsset[],
   directives: PromptDirectives
 ): PageTemplateId[] {
-  const count = assets.length;
-  const hasLandscape = assets.some((a) => a.orientation === 'landscape');
   const pool: PageTemplateId[] = [];
-
   const pushUnique = (id: PageTemplateId) => {
     if (!pool.includes(id)) pool.push(id);
   };
 
   if (directives.preferHalf) {
-    if (directives.preferMotion) {
-      pushUnique('half-motion-marquee');
-      pushUnique('half-motion-kenburns-hero');
-      pushUnique('half-motion-floating-trio');
-    }
-    pushUnique('half-bento-1plus2');
-    pushUnique('half-motion-orbit-banner');
-    pushUnique('half-swipe-row');
-    pushUnique('half-overlap-collage');
-    return pool.slice(0, 6);
+    const halfDefaults: PageTemplateId[] = [
+      'half-motion-marquee',
+      'half-motion-kenburns-hero',
+      'half-motion-floating-trio',
+      'half-motion-orbit-banner',
+      'half-motion-reveal-bento',
+      'half-mosaic-1plus4',
+      'half-scrapbook-stack',
+      'half-arched-trio',
+    ];
+    halfDefaults.forEach(pushUnique);
+    return pool.slice(0, 8);
   }
 
   if (directives.preferDark) {
+    pushUnique('ultra-noir-flagship');
+    pushUnique('ultra-emerald-gallery');
     pushUnique('motion-dark-cyber-drop');
     pushUnique('dark-luxury-drop');
   }
-  if (directives.preferMotion) {
-    pushUnique('motion-kinetic-runway');
-    pushUnique('motion-floating-editorial');
-    pushUnique('motion-glass-lookbook');
-    pushUnique('motion-story-orbit');
+  if (directives.preferPolaroid) {
+    pushUnique('ultra-polaroid-scrapbook');
+    pushUnique('ultra-blush-bloom');
+    pushUnique('ultra-atelier-editorial');
   }
   if (directives.preferBento) {
-    pushUnique('bento-showcase');
-    pushUnique('motion-glass-lookbook');
-  }
-  if (directives.preferSwipe) {
-    pushUnique('hero-swipe');
-    pushUnique('dual-swipe');
-    pushUnique('swipe-strip');
+    pushUnique('ultra-bento-architect');
+    pushUnique('ultra-emerald-gallery');
+    pushUnique('ultra-atelier-editorial');
   }
   if (directives.preferGrid) {
-    pushUnique('storefront-catalog');
-    pushUnique('product-grid-2');
-    pushUnique('triple-showcase');
+    pushUnique('ultra-boutique-storefront');
+    pushUnique('ultra-noir-flagship');
   }
-  if (directives.preferPolaroid) {
-    pushUnique('magazine-spread');
-    pushUnique('motion-floating-editorial');
-    pushUnique('editorial-lookbook');
+  if (directives.preferSwipe || directives.preferMotion) {
+    pushUnique('ultra-runway-kinetic');
+    pushUnique('ultra-noir-flagship');
   }
 
-  // Fill remainder based on image count & aspect diversity for maximum variety
-  if (count === 1) {
-    const singleDefaults: PageTemplateId[] = [
-      'half-motion-kenburns-hero',
-      'hero-swipe',
-      'dark-luxury-drop',
-      'magazine-spread',
-      'motion-floating-editorial',
-      'half-center-spotlight',
-    ];
-    singleDefaults.forEach(pushUnique);
-  } else if (count <= 3) {
-    const smallDefaults: PageTemplateId[] = [
-      hasLandscape ? 'motion-kinetic-runway' : 'motion-glass-lookbook',
-      'bento-showcase',
-      'hero-swipe',
-      'motion-floating-editorial',
-      'dark-luxury-drop',
-      'magazine-spread',
-    ];
-    smallDefaults.forEach(pushUnique);
-  } else {
-    const fullDefaults: PageTemplateId[] = [
-      'motion-kinetic-runway',
-      hasLandscape ? 'hero-swipe' : 'editorial-lookbook',
-      'bento-showcase',
-      'motion-dark-cyber-drop',
-      'storefront-catalog',
-      'motion-floating-editorial',
-      'magazine-spread',
-      'dual-swipe',
-    ];
-    fullDefaults.forEach(pushUnique);
-  }
+  // Complete with all 8 ultra-flagship showcase designs (every single one distinct in palette & geometry)
+  const flagshipOrder: PageTemplateId[] = assets.some((a) => a.orientation === 'landscape')
+    ? [
+        'ultra-noir-flagship',
+        'ultra-atelier-editorial',
+        'ultra-bento-architect',
+        'ultra-runway-kinetic',
+        'ultra-boutique-storefront',
+        'ultra-polaroid-scrapbook',
+        'ultra-emerald-gallery',
+        'ultra-blush-bloom',
+      ]
+    : [
+        'ultra-atelier-editorial',
+        'ultra-polaroid-scrapbook',
+        'ultra-blush-bloom',
+        'ultra-noir-flagship',
+        'ultra-bento-architect',
+        'ultra-runway-kinetic',
+        'ultra-boutique-storefront',
+        'ultra-emerald-gallery',
+      ];
 
-  return pool.slice(0, 6);
+  flagshipOrder.forEach(pushUnique);
+  return pool.slice(0, 8);
 }
 
 export function curateTemplatesForChat(
   assets: ChatImageAsset[],
-  promptText: string
+  promptText: string,
+  pinnedHeroId?: string | null
 ): CuratedTemplateCandidate[] {
   if (assets.length === 0) return [];
   const directives = parseChatPromptDirectives(promptText);
@@ -372,14 +367,14 @@ export function curateTemplatesForChat(
       const def = defMap.get(id);
       if (!def) return null;
 
-      const { orderedInputs, fitSummary, slotAssignments } = fitImagesToTemplate(id, assets);
-      const isDark =
-        id === 'dark-luxury-drop' || id === 'motion-dark-cyber-drop' || id === 'half-dark-banner-swipe';
-
-      const baseBg = isDark ? '#0f172a' : '#ffffff';
+      const { orderedInputs, fitSummary, slotAssignments } = fitImagesToTemplate(
+        id,
+        assets,
+        pinnedHeroId
+      );
       const mobileConfig: MobilePageConfig = {
         deviceWidth: 390,
-        pageBg: baseBg,
+        pageBg: '#ffffff',
         pagePadding: 14,
         blockGap: 10,
         showHeaderBar: false,
@@ -387,7 +382,7 @@ export function curateTemplatesForChat(
       };
       const desktopConfig: MobilePageConfig = {
         deviceWidth: 1280,
-        pageBg: baseBg,
+        pageBg: '#ffffff',
         pagePadding: 32,
         blockGap: 16,
         showHeaderBar: false,
@@ -395,9 +390,21 @@ export function curateTemplatesForChat(
       };
 
       const applied = applyPageTemplate(id, orderedInputs, mobileConfig, desktopConfig);
-      const finalBg = applied.recommendedPageBg ?? baseBg;
+      const finalBg = applied.recommendedPageBg ?? '#ffffff';
       const finalMobileCfg = { ...mobileConfig, pageBg: finalBg };
       const finalDesktopCfg = { ...desktopConfig, pageBg: finalBg };
+
+      // Apply user's custom title directly onto any hero overlay card if requested
+      if (directives.customTitle) {
+        const applyCustomTitle = (blocks: MobileImageBlock[]) =>
+          blocks.map((blk, i) =>
+            i === 0 && blk.showCaption && blk.captionStyle === 'overlay'
+              ? { ...blk, captionTitle: directives.customTitle! }
+              : blk
+          );
+        applied.mobileBlocks = applyCustomTitle(applied.mobileBlocks);
+        applied.desktopBlocks = applyCustomTitle(applied.desktopBlocks);
+      }
 
       return {
         template: def,
@@ -407,11 +414,8 @@ export function curateTemplatesForChat(
         mobileConfig: finalMobileCfg,
         desktopBlocks: applied.desktopBlocks,
         desktopConfig: finalDesktopCfg,
-        accentLabel: def.hasMotion
-          ? '60fps Motion'
-          : def.category === 'half'
-            ? 'Compact Section'
-            : 'Full Responsive',
+        accentLabel: def.badge || (def.hasMotion ? '60fps Motion' : 'Flagship'),
+        themeBg: finalBg,
       };
     })
     .filter((item): item is CuratedTemplateCandidate => item !== null);

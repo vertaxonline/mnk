@@ -83,6 +83,8 @@ export interface MobileImageBlock {
   captionSubtitle: string;
   ctaLabel: string;
   showCaption: boolean;
+  captionStyle?: 'below' | 'overlay';
+  captionBadge?: string;
 }
 
 export type DeviceCanvasWidth = 360 | 390 | 430 | 1024 | 1280 | 1440;
@@ -261,8 +263,30 @@ export function estimateBlockHeightPx(block: MobileImageBlock, deviceWidth: numb
   const cropH = Math.max(1, (block.crop.height / 100) * rotH);
   const imgAreaH = imgAreaW * (cropH / cropW);
   const captionH =
-    block.showCaption && (block.captionTitle || block.captionSubtitle || block.ctaLabel) ? 54 : 0;
+    block.showCaption &&
+    block.captionStyle !== 'overlay' &&
+    (block.captionTitle || block.captionSubtitle || block.ctaLabel)
+      ? 54
+      : 0;
   return Math.max(24, Math.round(imgAreaH + block.padding * 2 + captionH));
+}
+
+export function isDarkHexColor(hex?: string): boolean {
+  if (!hex || typeof hex !== 'string') return false;
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{3,8}$/.test(clean)) return false;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luma < 0.45;
 }
 
 export function computeFreeCanvasHeightPx(
@@ -1019,17 +1043,20 @@ export function generateMobilePageHtml(blocks: MobileImageBlock[], config: Mobil
         const aspect = blk.carouselAspectRatio ?? '1:1';
         const cssAspect = aspect.replace(':', ' / ');
         const slideRadius = Math.max(4, blk.borderRadius);
-        const titleColor = config.pageBg === '#0f172a' ? '#ffffff' : '#0f172a';
+        const darkPage = isDarkHexColor(config.pageBg);
+        const darkSlideFrame = isDarkHexColor(blk.frameBg === 'transparent' ? '#ffffff' : blk.frameBg);
+        const titleColor = darkPage ? '#ffffff' : '#0f172a';
+        const slideTitleColor = darkSlideFrame ? '#ffffff' : '#0f172a';
         const headerBlock =
           blk.showCaption && blk.captionTitle
-            ? `\n    <div style="font-weight:700;font-size:13px;color:${titleColor};margin:0 0 8px 2px;">${escapeHtml(blk.captionTitle)}</div>`
+            ? `\n    <div style="font-weight:700;font-size:13px;letter-spacing:-0.01em;color:${titleColor};margin:0 0 8px 2px;">${escapeHtml(blk.captionTitle)}</div>`
             : '';
         const slidesHtml = slides
           .map((s) => {
             const safeSlideSrc = s.srcUrl.startsWith('data:') ? s.sourceName : s.srcUrl;
             const slideCaption =
               s.captionTitle || s.captionSubtitle || s.ctaLabel
-                ? `\n        <div style="padding:6px 4px 2px;">${s.captionTitle ? `<div style="font-weight:600;font-size:12px;color:${titleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.captionTitle)}</div>` : ''}${s.captionSubtitle ? `<div style="font-size:10px;color:#64748b;">${escapeHtml(s.captionSubtitle)}</div>` : ''}${s.ctaLabel ? `<span style="display:inline-block;margin-top:4px;padding:3px 8px;background:#0f172a;color:#fff;font-size:10px;border-radius:5px;">${escapeHtml(s.ctaLabel)}</span>` : ''}</div>`
+                ? `\n        <div style="padding:7px 8px 6px;">${s.captionTitle ? `<div style="font-weight:600;font-size:11px;color:${slideTitleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.captionTitle)}</div>` : ''}${s.captionSubtitle ? `<div style="font-size:10px;color:${darkSlideFrame ? '#94a3b8' : '#64748b'};">${escapeHtml(s.captionSubtitle)}</div>` : ''}${s.ctaLabel ? `<span style="display:inline-block;margin-top:4px;padding:3px 8px;background:${darkSlideFrame ? '#ffffff' : '#0f172a'};color:${darkSlideFrame ? '#0f172a' : '#ffffff'};font-size:10px;font-weight:600;border-radius:5px;">${escapeHtml(s.ctaLabel)}</span>` : ''}</div>`
                 : '';
             return `      <div class="gitcdn-anim-hover-lift" style="flex:0 0 ${slideW}%;scroll-snap-align:start;border-radius:${slideRadius}px;overflow:hidden;background:${escapeHtml(blk.frameBg === 'transparent' ? '#ffffff' : blk.frameBg)};box-shadow:${boxShadow};border:${border};">
         <div style="position:relative;width:100%;aspect-ratio:${cssAspect};overflow:hidden;border-radius:${slideRadius}px;">
@@ -1053,12 +1080,26 @@ ${slidesHtml}
       const { rotW, rotH } = getRotatedDimensions(natW, natH, blk.rotation);
       const cropAspect = `${Math.round((blk.crop.width / 100) * rotW)} / ${Math.round((blk.crop.height / 100) * rotH)}`;
 
-      const captionHtml =
-        blk.showCaption && (blk.captionTitle || blk.captionSubtitle || blk.ctaLabel)
+      const isOverlayCap = blk.showCaption && blk.captionStyle === 'overlay';
+      const darkCardFrame =
+        blk.frameBg === 'transparent' ? isDarkHexColor(config.pageBg) : isDarkHexColor(blk.frameBg);
+
+      const overlayHtml =
+        isOverlayCap && (blk.captionTitle || blk.captionSubtitle || blk.ctaLabel || blk.captionBadge)
+          ? `\n      <div style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:14px;background:linear-gradient(180deg, rgba(9,13,22,0) 32%, rgba(9,13,22,0.84) 100%);pointer-events:none;z-index:6;">
+        ${blk.captionBadge ? `<span style="align-self:flex-start;margin-bottom:5px;padding:3px 8px;border-radius:4px;background:rgba(255,255,255,0.18);backdrop-filter:blur(6px);color:#ffffff;font-size:9px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">${escapeHtml(blk.captionBadge)}</span>` : ''}
+        ${blk.captionTitle ? `<div style="font-weight:800;font-size:16px;line-height:1.18;letter-spacing:-0.015em;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,0.35);">${escapeHtml(blk.captionTitle)}</div>` : ''}
+        ${blk.captionSubtitle ? `<div style="font-size:11px;color:rgba(241,245,249,0.88);margin-top:3px;">${escapeHtml(blk.captionSubtitle)}</div>` : ''}
+        ${blk.ctaLabel ? `<span style="align-self:flex-start;margin-top:8px;padding:5px 11px;background:#ffffff;color:#0f172a;font-size:10px;font-weight:700;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.2);">${escapeHtml(blk.ctaLabel)}</span>` : ''}
+      </div>`
+          : '';
+
+      const belowCaptionHtml =
+        !isOverlayCap && blk.showCaption && (blk.captionTitle || blk.captionSubtitle || blk.ctaLabel)
           ? `\n      <div style="padding: 8px 6px 4px;">
-        ${blk.captionTitle ? `<div style="font-weight:600;font-size:13px;color:${blk.frameBg === '#0f172a' || config.pageBg === '#0f172a' ? '#ffffff' : '#0f172a'};">${escapeHtml(blk.captionTitle)}</div>` : ''}
-        ${blk.captionSubtitle ? `<div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(blk.captionSubtitle)}</div>` : ''}
-        ${blk.ctaLabel ? `<span style="display:inline-block;margin-top:6px;padding:5px 10px;background:#0f172a;color:#fff;font-size:11px;border-radius:6px;">${escapeHtml(blk.ctaLabel)}</span>` : ''}
+        ${blk.captionTitle ? `<div style="font-weight:600;font-size:13px;color:${darkCardFrame ? '#ffffff' : '#0f172a'};">${escapeHtml(blk.captionTitle)}</div>` : ''}
+        ${blk.captionSubtitle ? `<div style="font-size:11px;color:${darkCardFrame ? '#94a3b8' : '#64748b'};margin-top:2px;">${escapeHtml(blk.captionSubtitle)}</div>` : ''}
+        ${blk.ctaLabel ? `<span style="display:inline-block;margin-top:6px;padding:5px 10px;background:${darkCardFrame ? '#ffffff' : '#0f172a'};color:${darkCardFrame ? '#0f172a' : '#ffffff'};font-size:11px;font-weight:600;border-radius:6px;">${escapeHtml(blk.ctaLabel)}</span>` : ''}
       </div>`
           : '';
 
@@ -1072,8 +1113,8 @@ ${slidesHtml}
         <div style="position:absolute;width:${((100 / Math.max(1, blk.crop.width)) * 100).toFixed(3)}%;height:${((100 / Math.max(1, blk.crop.height)) * 100).toFixed(3)}%;left:${(-(blk.crop.x / Math.max(1, blk.crop.width)) * 100).toFixed(3)}%;top:${(-(blk.crop.y / Math.max(1, blk.crop.height)) * 100).toFixed(3)}%;">
           <img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(blk.sourceName)}" loading="lazy" style="position:absolute;left:50%;top:50%;max-width:none;width:${((natW / rotW) * 100).toFixed(3)}%;height:${((natH / rotH) * 100).toFixed(3)}%;transform:${innerTransform};object-fit:${blk.fitMode};filter:brightness(${blk.brightness}%) contrast(${blk.contrast}%) saturate(${blk.saturate}%);" />
         </div>
-      </div>
-    </div>${captionHtml}
+      </div>${overlayHtml}
+    </div>${belowCaptionHtml}
     </div>
   </div>`;
     })
@@ -1081,7 +1122,7 @@ ${slidesHtml}
 
   const headerHtml =
     config.showHeaderBar && blocks.length > 0
-      ? `\n  <h2 style="position:relative;z-index:999;margin:0;padding:${config.pagePadding}px ${config.pagePadding}px 6px;font-size:16px;font-weight:700;color:${config.pageBg === '#0f172a' ? '#ffffff' : '#0f172a'};">${escapeHtml(config.headerTitle)}</h2>`
+      ? `\n  <h2 style="position:relative;z-index:999;margin:0;padding:${config.pagePadding}px ${config.pagePadding}px 6px;font-size:16px;font-weight:700;color:${isDarkHexColor(config.pageBg) ? '#ffffff' : '#0f172a'};">${escapeHtml(config.headerTitle)}</h2>`
       : '';
 
   return `<section class="gitcdn-mobile-canvas" style="position:relative;width:100%;max-width:${config.deviceWidth}px;aspect-ratio:${config.deviceWidth} / ${canvasH};margin:0 auto;box-sizing:border-box;overflow:hidden;background:${escapeHtml(config.pageBg)};font-family:system-ui,-apple-system,sans-serif;">${headerHtml}

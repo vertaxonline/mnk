@@ -74,7 +74,16 @@ export type PageTemplateId =
   | 'half-motion-kenburns-hero'
   | 'half-motion-floating-trio'
   | 'half-motion-orbit-banner'
-  | 'half-motion-reveal-bento';
+  | 'half-motion-reveal-bento'
+  // 8 Ultra-High-Level Flagship Editions
+  | 'ultra-atelier-editorial'
+  | 'ultra-noir-flagship'
+  | 'ultra-bento-architect'
+  | 'ultra-runway-kinetic'
+  | 'ultra-polaroid-scrapbook'
+  | 'ultra-boutique-storefront'
+  | 'ultra-blush-bloom'
+  | 'ultra-emerald-gallery';
 
 export interface PageTemplateDefinition {
   id: PageTemplateId;
@@ -88,6 +97,88 @@ export interface PageTemplateDefinition {
 }
 
 export const PAGE_TEMPLATES: PageTemplateDefinition[] = [
+  // ================= ULTRA FLAGSHIP EDITIONS (8) =================
+  {
+    id: 'ultra-atelier-editorial',
+    category: 'full',
+    hasMotion: true,
+    name: 'Vogue Atelier Ivory',
+    subtitle: 'Warm ivory #faf7f2 luxury cover with tilted overlapping inset, story orbs, auto runway & matte gallery.',
+    badge: 'Flagship',
+    minImages: 1,
+    recommendedImages: 8,
+  },
+  {
+    id: 'ultra-noir-flagship',
+    category: 'full',
+    hasMotion: true,
+    name: 'Obsidian Cyber Noir',
+    subtitle: 'Midnight #090d16 glowing drop hero, neon-rimmed 1+2 bento, auto-glide cinema & full grid.',
+    badge: 'Noir Pro',
+    minImages: 1,
+    recommendedImages: 8,
+  },
+  {
+    id: 'ultra-bento-architect',
+    category: 'full',
+    hasMotion: true,
+    name: 'Swiss Architectural Bento',
+    subtitle: 'Frosted slate #f1f5f9 studio mosaic with dual alternating 1+2 / 2+1 bentos, pill capsules & grid.',
+    badge: 'Architect',
+    minImages: 1,
+    recommendedImages: 9,
+  },
+  {
+    id: 'ultra-runway-kinetic',
+    category: 'full',
+    hasMotion: true,
+    name: 'Kinetic Fashion Runway',
+    subtitle: 'Floating 5-orb orbit header, dual badge overlap hero, 60fps auto runway & staggered editorial.',
+    badge: 'Runway 60fps',
+    minImages: 1,
+    recommendedImages: 8,
+  },
+  {
+    id: 'ultra-polaroid-scrapbook',
+    category: 'full',
+    hasMotion: true,
+    name: 'Museum Polaroid Collage',
+    subtitle: 'Warm parchment #fff7ed tactile overlapping Polaroids with tilt-sway motion, banner & diamond waterfall.',
+    badge: 'Collage Pro',
+    minImages: 1,
+    recommendedImages: 8,
+  },
+  {
+    id: 'ultra-boutique-storefront',
+    category: 'full',
+    hasMotion: true,
+    name: 'Flagship Storefront Drop',
+    subtitle: 'Overlay promo banner with punch-out circular category orbs, shoppable split cards & full product grid.',
+    badge: 'Commerce Pro',
+    minImages: 1,
+    recommendedImages: 8,
+  },
+  {
+    id: 'ultra-blush-bloom',
+    category: 'full',
+    hasMotion: true,
+    name: 'Couture Rose Archway',
+    subtitle: 'Soft silk-rose #fff1f2 arched triptych hero, reverse split spotlight, 1+4 mosaic & auto carousel.',
+    badge: 'Boutique Silk',
+    minImages: 1,
+    recommendedImages: 8,
+  },
+  {
+    id: 'ultra-emerald-gallery',
+    category: 'full',
+    hasMotion: true,
+    name: 'Royal Emerald Exhibition',
+    subtitle: 'Deep forest #061a14 velvet museum exhibition with 1+4 spotlight, panoramic filmstrip & tall gallery.',
+    badge: 'Royal Velvet',
+    minImages: 1,
+    recommendedImages: 8,
+  },
+
   // ================= FULL PAGE TEMPLATES (12) =================
   {
     id: 'hero-swipe',
@@ -564,6 +655,8 @@ interface CardBuildOpts {
   captionTitle?: string;
   captionSubtitle?: string;
   ctaLabel?: string;
+  captionStyle?: 'below' | 'overlay';
+  captionBadge?: string;
   motionPreset?: MotionPreset;
   motionDelayMs?: number;
 }
@@ -605,6 +698,8 @@ function makeCardBlock(img: TemplateInputImage, opts: CardBuildOpts): MobileImag
     captionTitle: opts.captionTitle ?? '',
     captionSubtitle: opts.captionSubtitle ?? '',
     ctaLabel: opts.ctaLabel ?? '',
+    captionStyle: opts.captionStyle,
+    captionBadge: opts.captionBadge,
     motionPreset: opts.motionPreset,
     motionDelayMs: opts.motionDelayMs,
   };
@@ -761,6 +856,7 @@ function makeStripBlock(params: {
   frameBg?: string;
   showTitle?: boolean;
   autoPlay?: boolean;
+  withSlideCaptions?: boolean;
   motionPreset?: MotionPreset;
 }): MobileImageBlock {
   const { images, title, cfg, yPx, zIndex } = params;
@@ -773,7 +869,7 @@ function makeStripBlock(params: {
   );
 
   const strip = createCarouselBlock({
-    slides: images.map((img, i) => toCarouselSlide(img, i)),
+    slides: images.map((img, i) => toCarouselSlide(img, i, Boolean(params.withSlideCaptions))),
     title,
     widthPercent: usablePct,
     xPercent: padPct,
@@ -2352,10 +2448,722 @@ function buildSectionForConfig(
       out.push(...bento.blocks);
       break;
     }
+
+    // ------------------------------------------------------------------
+    // ULTRA-HIGH-LEVEL FLAGSHIP EDITIONS (8)
+    // ------------------------------------------------------------------
+    case 'ultra-atelier-editorial': {
+      const heroW = isDesktop ? Number((usablePct * 0.64).toFixed(2)) : Number((usablePct * 0.78).toFixed(2));
+      const heroBlk = makeCardBlock(images[0], {
+        widthPercent: heroW,
+        xPercent: padPct,
+        yPx: cursorY,
+        zIndex: 1,
+        cropPreset: isDesktop ? '4:3' : '4:5',
+        borderRadius: 18,
+        padding: 6,
+        frameBg: '#ffffff',
+        shadow: 'elevated',
+        motionPreset: 'ken-burns',
+        showCaption: true,
+        captionStyle: 'overlay',
+        captionBadge: 'Signature Atelier',
+        captionTitle: 'Curated Collection',
+        captionSubtitle: `${images.length} visual stories arranged for mobile & desktop`,
+        ctaLabel: 'Explore Lookbook',
+      });
+      const heroH = estimateBlockHeightPx(heroBlk, cfg.deviceWidth);
+      out.push(heroBlk);
+
+      if (images.length > 1) {
+        const insetW = isDesktop ? Number((usablePct * 0.38).toFixed(2)) : Number((usablePct * 0.44).toFixed(2));
+        const insetBlk = makeCardBlock(images[1], {
+          widthPercent: insetW,
+          xPercent: Number((100 - padPct - insetW).toFixed(2)),
+          yPx: cursorY + (isDesktop ? 42 : 28),
+          zIndex: 4,
+          cropPreset: '4:5',
+          borderRadius: 14,
+          padding: 7,
+          frameBg: '#ffffff',
+          shadow: 'elevated',
+          canvasRotation: 2,
+          motionPreset: 'float-y',
+        });
+        const insetBottom = insetBlk.yPx + estimateBlockHeightPx(insetBlk, cfg.deviceWidth);
+        out.push(insetBlk);
+        cursorY = Math.max(cursorY + heroH, insetBottom) + cfg.blockGap + 6;
+      } else {
+        cursorY += heroH + cfg.blockGap;
+      }
+
+      if (images.length >= 3) {
+        const strip = makeStripBlock({
+          images,
+          title: 'Editorial Runway',
+          cfg,
+          yPx: cursorY,
+          zIndex: 5,
+          mobileCardWidthPct: 45,
+          aspect: '4:5',
+          borderRadius: 14,
+          frameBg: '#ffffff',
+          autoPlay: true,
+          withSlideCaptions: true,
+          motionPreset: 'fade-up',
+        });
+        out.push(strip);
+        cursorY += estimateBlockHeightPx(strip, cfg.deviceWidth) + cfg.blockGap;
+      }
+
+      const galleryItems = images.length > 2 ? images.slice(2) : images;
+      const gallery = buildMultiColRows(galleryItems, isDesktop ? 3 : 2, cursorY, 8, cfg, {
+        cropPreset: '4:5',
+        borderRadius: 14,
+        padding: 6,
+        frameBg: '#ffffff',
+        shadow: 'elevated',
+        showCaption: true,
+        motionPreset: 'hover-lift',
+        staggerMs: 110,
+      });
+      out.push(...gallery.blocks);
+      break;
+    }
+
+    case 'ultra-noir-flagship': {
+      const hero = makeCardBlock(images[0], {
+        widthPercent: usablePct,
+        xPercent: padPct,
+        yPx: cursorY,
+        zIndex: 1,
+        cropPreset: '16:9',
+        borderRadius: 20,
+        padding: 5,
+        frameBg: '#111827',
+        shadow: 'elevated',
+        motionPreset: 'pulse-glow',
+        showCaption: true,
+        captionStyle: 'overlay',
+        captionBadge: 'Midnight Drop',
+        captionTitle: 'Obsidian Flagship Series',
+        captionSubtitle: 'High-contrast dark studio edition',
+        ctaLabel: 'View Drop →',
+      });
+      out.push(hero);
+      cursorY += estimateBlockHeightPx(hero, cfg.deviceWidth) + cfg.blockGap + 4;
+
+      if (images.length >= 3) {
+        const bento = buildBentoOnePlusTwo(images.slice(1), false, cursorY, 2, cfg, true);
+        bento.blocks.forEach((b, idx) => {
+          b.frameBg = '#111827';
+          b.motionPreset = idx === 0 ? 'shimmer-sweep' : 'hover-lift';
+          b.motionDelayMs = idx * 150;
+        });
+        out.push(...bento.blocks);
+        cursorY = bento.nextY + 2;
+      }
+
+      const strip = makeStripBlock({
+        images,
+        title: 'After-Hours Cinema Reel',
+        cfg,
+        yPx: cursorY,
+        zIndex: 8,
+        mobileCardWidthPct: 68,
+        aspect: '16:9',
+        borderRadius: 16,
+        frameBg: '#111827',
+        autoPlay: true,
+        motionPreset: 'fade-up',
+      });
+      out.push(strip);
+      cursorY += estimateBlockHeightPx(strip, cfg.deviceWidth) + cfg.blockGap;
+
+      const remaining = images.length > 4 ? images.slice(4) : images;
+      const noirGrid = buildMultiColRows(remaining, isDesktop ? 4 : 2, cursorY, 12, cfg, {
+        cropPreset: '1:1',
+        borderRadius: 14,
+        padding: 4,
+        frameBg: '#111827',
+        shadow: 'elevated',
+        showCaption: true,
+        motionPreset: 'hover-lift',
+        staggerMs: 90,
+      });
+      out.push(...noirGrid.blocks);
+      break;
+    }
+
+    case 'ultra-bento-architect': {
+      const topBento = buildBentoOnePlusTwo(images, false, cursorY, 1, cfg);
+      topBento.blocks.forEach((b, idx) => {
+        b.padding = 5;
+        b.frameBg = '#ffffff';
+        b.shadow = 'elevated';
+        b.motionPreset = idx === 0 ? 'shimmer-sweep' : 'fade-up';
+        b.motionDelayMs = idx * 160;
+        if (idx === 0) {
+          b.showCaption = true;
+          b.captionStyle = 'overlay';
+          b.captionBadge = 'Architectural';
+          b.captionTitle = 'Swiss Studio Bento';
+          b.ctaLabel = 'Explore';
+        }
+      });
+      out.push(...topBento.blocks);
+      cursorY = topBento.nextY + 4;
+
+      const capsules = [
+        cyclePick(images, 0),
+        cyclePick(images, 1),
+        cyclePick(images, 2),
+        cyclePick(images, 3),
+      ];
+      const capCols = 4;
+      const capW = isDesktop
+        ? Math.min(13, Number(((usablePct - gapPct * 3) / 4).toFixed(2)))
+        : Number(((usablePct - gapPct * 3) / 4).toFixed(2));
+      const totalCapW = capW * capCols + gapPct * 3;
+      const capStartX = isDesktop ? Number(((100 - totalCapW) / 2).toFixed(2)) : padPct;
+      let capMaxH = 0;
+      capsules.forEach((img, idx) => {
+        const cBlk = makeCardBlock(img, {
+          widthPercent: capW,
+          xPercent: Number((capStartX + idx * (capW + gapPct)).toFixed(2)),
+          yPx: cursorY,
+          zIndex: 6 + idx,
+          cropPreset: '1:1',
+          borderRadius: 999,
+          padding: 4,
+          frameBg: '#ffffff',
+          shadow: 'elevated',
+          motionPreset: 'float-y',
+          motionDelayMs: idx * 200,
+        });
+        capMaxH = Math.max(capMaxH, estimateBlockHeightPx(cBlk, cfg.deviceWidth));
+        out.push(cBlk);
+      });
+      cursorY += capMaxH + cfg.blockGap + 4;
+
+      if (images.length >= 6) {
+        const revBento = buildBentoOnePlusTwo(images.slice(3), true, cursorY, 12, cfg);
+        revBento.blocks.forEach((b, idx) => {
+          b.padding = 5;
+          b.frameBg = '#ffffff';
+          b.shadow = 'elevated';
+          b.motionPreset = idx === 0 ? 'ken-burns' : 'hover-lift';
+        });
+        out.push(...revBento.blocks);
+        cursorY = revBento.nextY + 4;
+      }
+
+      const tailItems = images.length > 6 ? images.slice(6) : images;
+      const archGrid = buildMultiColRows(tailItems, isDesktop ? 4 : 2, cursorY, 18, cfg, {
+        cropPreset: '4:3',
+        borderRadius: 12,
+        padding: 4,
+        frameBg: '#ffffff',
+        shadow: 'soft',
+        motionPreset: 'hover-lift',
+        staggerMs: 80,
+      });
+      out.push(...archGrid.blocks);
+      break;
+    }
+
+    case 'ultra-runway-kinetic': {
+      // 5 Floating Orbs at top
+      const orbCount = Math.min(5, Math.max(3, images.length));
+      const orbW = isDesktop
+        ? Math.min(11, Number(((usablePct - gapPct * (orbCount - 1)) / orbCount).toFixed(2)))
+        : Number(((usablePct - gapPct * (orbCount - 1)) / orbCount).toFixed(2));
+      const totalOrbW = orbW * orbCount + gapPct * (orbCount - 1);
+      const orbStartX = isDesktop ? Number(((100 - totalOrbW) / 2).toFixed(2)) : padPct;
+      let orbMaxH = 0;
+      for (let idx = 0; idx < orbCount; idx++) {
+        const blk = makeCardBlock(cyclePick(images, idx), {
+          widthPercent: orbW,
+          xPercent: Number((orbStartX + idx * (orbW + gapPct)).toFixed(2)),
+          yPx: cursorY + (idx % 2 === 1 ? 6 : 0),
+          zIndex: 2 + idx,
+          cropPreset: '1:1',
+          borderRadius: 999,
+          padding: 3,
+          frameBg: '#ffffff',
+          shadow: 'elevated',
+          motionPreset: 'float-y',
+          motionDelayMs: idx * 210,
+        });
+        orbMaxH = Math.max(orbMaxH, estimateBlockHeightPx(blk, cfg.deviceWidth) + 6);
+        out.push(blk);
+      }
+      cursorY += orbMaxH + cfg.blockGap;
+
+      // Hero with Dual Corner Overlapping Cards
+      const mainW = isDesktop ? Number((usablePct * 0.78).toFixed(2)) : Number((usablePct * 0.88).toFixed(2));
+      const mainX = Number(((100 - mainW) / 2).toFixed(2));
+      const hero = makeCardBlock(images[0], {
+        widthPercent: mainW,
+        xPercent: mainX,
+        yPx: cursorY + 10,
+        zIndex: 8,
+        cropPreset: '16:9',
+        borderRadius: 18,
+        shadow: 'elevated',
+        motionPreset: 'ken-burns',
+        showCaption: true,
+        captionStyle: 'overlay',
+        captionBadge: 'Live Runway',
+        captionTitle: 'Kinetic Motion Showcase',
+        ctaLabel: 'Watch Reel',
+      });
+      const heroH = estimateBlockHeightPx(hero, cfg.deviceWidth);
+      out.push(hero);
+
+      if (images.length > 1) {
+        const badgeW = isDesktop ? 16 : 26;
+        out.push(
+          makeCardBlock(images[1], {
+            widthPercent: badgeW,
+            xPercent: padPct,
+            yPx: cursorY,
+            zIndex: 11,
+            cropPreset: '1:1',
+            borderRadius: 14,
+            padding: 4,
+            frameBg: '#ffffff',
+            shadow: 'elevated',
+            canvasRotation: -3,
+            motionPreset: 'tilt-sway',
+          })
+        );
+      }
+      if (images.length > 2) {
+        const badgeW = isDesktop ? 15 : 24;
+        out.push(
+          makeCardBlock(images[2], {
+            widthPercent: badgeW,
+            xPercent: Number((100 - padPct - badgeW).toFixed(2)),
+            yPx: cursorY + Math.round(heroH * 0.65),
+            zIndex: 12,
+            cropPreset: '1:1',
+            borderRadius: 14,
+            padding: 4,
+            frameBg: '#ffffff',
+            shadow: 'elevated',
+            canvasRotation: 3,
+            motionPreset: 'float-y',
+          })
+        );
+      }
+      cursorY += heroH + Math.round((isDesktop ? 55 : 42)) + cfg.blockGap;
+
+      // Auto-Glide Runway Strip with ALL images
+      const strip = makeStripBlock({
+        images,
+        title: 'Continuous Auto-Glide Collection',
+        cfg,
+        yPx: cursorY,
+        zIndex: 14,
+        mobileCardWidthPct: 44,
+        aspect: '4:5',
+        borderRadius: 16,
+        frameBg: '#ffffff',
+        autoPlay: true,
+        withSlideCaptions: true,
+        motionPreset: 'fade-up',
+      });
+      out.push(strip);
+      cursorY += estimateBlockHeightPx(strip, cfg.deviceWidth) + cfg.blockGap;
+
+      // Closing Panoramic / Grid row
+      const grid = buildMultiColRows(images, isDesktop ? 4 : 2, cursorY, 18, cfg, {
+        cropPreset: '4:5',
+        borderRadius: 14,
+        padding: 5,
+        frameBg: '#ffffff',
+        shadow: 'soft',
+        motionPreset: 'hover-lift',
+        staggerMs: 100,
+      });
+      out.push(...grid.blocks);
+      break;
+    }
+
+    case 'ultra-polaroid-scrapbook': {
+      // 3 Overlapping Angled Polaroids Hero
+      const leftW = isDesktop ? Number((usablePct * 0.44).toFixed(2)) : Number((usablePct * 0.64).toFixed(2));
+      const p1 = makeCardBlock(images[0], {
+        widthPercent: leftW,
+        xPercent: isDesktop ? Number((padPct + 2).toFixed(2)) : padPct,
+        yPx: cursorY + 10,
+        zIndex: 2,
+        cropPreset: '4:5',
+        borderRadius: 10,
+        padding: 8,
+        frameBg: '#ffffff',
+        shadow: 'elevated',
+        canvasRotation: -3,
+        motionPreset: 'tilt-sway',
+        showCaption: true,
+        captionTitle: formatFriendlyCaption(images[0].sourceName),
+        captionSubtitle: 'Featured Moment',
+      });
+      const p1Bottom = p1.yPx + estimateBlockHeightPx(p1, cfg.deviceWidth);
+      out.push(p1);
+
+      let maxColBottom = p1Bottom;
+      if (images.length > 1) {
+        const rW = isDesktop ? Number((usablePct * 0.36).toFixed(2)) : Number((usablePct * 0.48).toFixed(2));
+        const p2 = makeCardBlock(images[1], {
+          widthPercent: rW,
+          xPercent: Number((100 - padPct - rW).toFixed(2)),
+          yPx: cursorY,
+          zIndex: 3,
+          cropPreset: '1:1',
+          borderRadius: 10,
+          padding: 7,
+          frameBg: '#ffffff',
+          shadow: 'elevated',
+          canvasRotation: 4,
+          motionPreset: 'float-y',
+        });
+        maxColBottom = Math.max(maxColBottom, p2.yPx + estimateBlockHeightPx(p2, cfg.deviceWidth));
+        out.push(p2);
+      }
+
+      if (images.length > 2) {
+        const mW = isDesktop ? Number((usablePct * 0.33).toFixed(2)) : Number((usablePct * 0.44).toFixed(2));
+        const p3 = makeCardBlock(images[2], {
+          widthPercent: mW,
+          xPercent: Number((100 - padPct - mW - (isDesktop ? 8 : 3)).toFixed(2)),
+          yPx: cursorY + Math.round((p1Bottom - cursorY) * 0.56),
+          zIndex: 4,
+          cropPreset: '4:3',
+          borderRadius: 10,
+          padding: 7,
+          frameBg: '#ffffff',
+          shadow: 'elevated',
+          canvasRotation: -2,
+          motionPreset: 'hover-lift',
+        });
+        maxColBottom = Math.max(maxColBottom, p3.yPx + estimateBlockHeightPx(p3, cfg.deviceWidth));
+        out.push(p3);
+      }
+      cursorY = maxColBottom + cfg.blockGap + 8;
+
+      // Full-Width Memory Filmstrip
+      const strip = makeStripBlock({
+        images,
+        title: 'Polaroid Memory Reel',
+        cfg,
+        yPx: cursorY,
+        zIndex: 6,
+        mobileCardWidthPct: 48,
+        aspect: '4:5',
+        borderRadius: 10,
+        frameBg: '#ffffff',
+        autoPlay: true,
+        withSlideCaptions: true,
+      });
+      out.push(strip);
+      cursorY += estimateBlockHeightPx(strip, cfg.deviceWidth) + cfg.blockGap;
+
+      // Remaining images in crisp matted Polaroid grid
+      const rest = images.length > 3 ? images.slice(3) : images;
+      const grid = buildMultiColRows(rest, isDesktop ? 4 : 2, cursorY, 10, cfg, {
+        cropPreset: '1:1',
+        borderRadius: 10,
+        padding: 7,
+        frameBg: '#ffffff',
+        shadow: 'elevated',
+        showCaption: true,
+        motionPreset: 'hover-lift',
+      });
+      out.push(...grid.blocks);
+      break;
+    }
+
+    case 'ultra-boutique-storefront': {
+      // Flagship Overlay Banner + Overlapping Category Orbs
+      const hero = makeCardBlock(images[0], {
+        widthPercent: usablePct,
+        xPercent: padPct,
+        yPx: cursorY,
+        zIndex: 1,
+        cropPreset: '16:9',
+        borderRadius: 18,
+        shadow: 'elevated',
+        motionPreset: 'ken-burns',
+        showCaption: true,
+        captionStyle: 'overlay',
+        captionBadge: 'New Drop Live',
+        captionTitle: 'Flagship Storefront',
+        captionSubtitle: 'Tap any item to explore & order',
+        ctaLabel: 'Shop Collection',
+      });
+      const heroH = estimateBlockHeightPx(hero, cfg.deviceWidth);
+      out.push(hero);
+
+      const orbs = [
+        cyclePick(images, 0),
+        cyclePick(images, 1),
+        cyclePick(images, 2),
+        cyclePick(images, 3),
+      ];
+      const orbW = isDesktop ? 12 : 20;
+      const totalOrbW = orbW * 4 + gapPct * 3;
+      const orbStartX = Number(((100 - totalOrbW) / 2).toFixed(2));
+      const orbPx = (orbW / 100) * cfg.deviceWidth;
+      const badgeY = Math.round(cursorY + heroH - orbPx * 0.42);
+      orbs.forEach((img, idx) => {
+        out.push(
+          makeCardBlock(img, {
+            widthPercent: orbW,
+            xPercent: Number((orbStartX + idx * (orbW + gapPct)).toFixed(2)),
+            yPx: badgeY,
+            zIndex: 4 + idx,
+            cropPreset: '1:1',
+            borderRadius: 999,
+            padding: 4,
+            frameBg: '#ffffff',
+            shadow: 'elevated',
+            motionPreset: 'float-y',
+            motionDelayMs: idx * 200,
+          })
+        );
+      });
+      cursorY = Math.round(badgeY + orbPx + cfg.blockGap + 8);
+
+      // Interactive Swipe Shelf
+      const shelf = makeStripBlock({
+        images,
+        title: 'Trending Now',
+        cfg,
+        yPx: cursorY,
+        zIndex: 10,
+        mobileCardWidthPct: 46,
+        aspect: '4:5',
+        borderRadius: 14,
+        frameBg: '#ffffff',
+        autoPlay: true,
+        withSlideCaptions: true,
+      });
+      out.push(shelf);
+      cursorY += estimateBlockHeightPx(shelf, cfg.deviceWidth) + cfg.blockGap;
+
+      // Shoppable 2-col / 4-col Full Catalog with Shop CTA
+      const cols = isDesktop ? 4 : 2;
+      const cellW = Number(((usablePct - gapPct * (cols - 1)) / cols).toFixed(2));
+      for (let i = 0; i < images.length; i += cols) {
+        const row = images.slice(i, i + cols);
+        let rowMaxH = 0;
+        row.forEach((img, colIdx) => {
+          const card = makeCardBlock(img, {
+            widthPercent: cellW,
+            xPercent: Number((padPct + colIdx * (cellW + gapPct)).toFixed(2)),
+            yPx: cursorY,
+            zIndex: 14 + i + colIdx,
+            cropPreset: '4:5',
+            borderRadius: 14,
+            padding: 6,
+            frameBg: '#ffffff',
+            shadow: 'elevated',
+            motionPreset: 'hover-lift',
+            showCaption: true,
+            captionTitle: formatFriendlyCaption(img.sourceName),
+            captionSubtitle: 'In Stock',
+            ctaLabel: 'Shop Now',
+          });
+          rowMaxH = Math.max(rowMaxH, estimateBlockHeightPx(card, cfg.deviceWidth));
+          out.push(card);
+        });
+        cursorY += rowMaxH + cfg.blockGap;
+      }
+      break;
+    }
+
+    case 'ultra-blush-bloom': {
+      // 3 Tall Pill-Arched Silk Frames at Top
+      const trio = [cyclePick(images, 0), cyclePick(images, 1), cyclePick(images, 2)];
+      const archW = Number(((usablePct - gapPct * 2) / 3).toFixed(2));
+      let archMaxH = 0;
+      trio.forEach((img, idx) => {
+        const blk = makeCardBlock(img, {
+          widthPercent: archW,
+          xPercent: Number((padPct + idx * (archW + gapPct)).toFixed(2)),
+          yPx: cursorY + (idx === 1 ? 0 : isDesktop ? 18 : 10),
+          zIndex: idx === 1 ? 4 : 2 + idx,
+          cropPreset: '4:5',
+          borderRadius: 999,
+          padding: 5,
+          frameBg: '#ffffff',
+          shadow: 'elevated',
+          motionPreset: idx === 1 ? 'float-y' : 'fade-up',
+          motionDelayMs: idx * 180,
+        });
+        archMaxH = Math.max(archMaxH, estimateBlockHeightPx(blk, cfg.deviceWidth) + (idx === 1 ? 0 : isDesktop ? 18 : 10));
+        out.push(blk);
+      });
+      cursorY += archMaxH + cfg.blockGap + 4;
+
+      // Spotlight Wide Banner with Silk Rose Accent
+      const banner = makeCardBlock(images[0], {
+        widthPercent: usablePct,
+        xPercent: padPct,
+        yPx: cursorY,
+        zIndex: 6,
+        cropPreset: '16:9',
+        borderRadius: 20,
+        padding: 6,
+        frameBg: '#ffffff',
+        shadow: 'elevated',
+        motionPreset: 'shimmer-sweep',
+        showCaption: true,
+        captionStyle: 'overlay',
+        captionBadge: 'Boutique Edit',
+        captionTitle: 'Signature Rose Showcase',
+        ctaLabel: 'Discover More',
+      });
+      out.push(banner);
+      cursorY += estimateBlockHeightPx(banner, cfg.deviceWidth) + cfg.blockGap;
+
+      const strip = makeStripBlock({
+        images,
+        title: 'Curated Carousel',
+        cfg,
+        yPx: cursorY,
+        zIndex: 8,
+        mobileCardWidthPct: 45,
+        aspect: '4:5',
+        borderRadius: 16,
+        frameBg: '#ffffff',
+        autoPlay: true,
+      });
+      out.push(strip);
+      cursorY += estimateBlockHeightPx(strip, cfg.deviceWidth) + cfg.blockGap;
+
+      const gallery = buildMultiColRows(images.length > 2 ? images.slice(2) : images, isDesktop ? 4 : 2, cursorY, 12, cfg, {
+        cropPreset: '1:1',
+        borderRadius: 16,
+        padding: 5,
+        frameBg: '#ffffff',
+        shadow: 'soft',
+        motionPreset: 'hover-lift',
+      });
+      out.push(...gallery.blocks);
+      break;
+    }
+
+    case 'ultra-emerald-gallery': {
+      // Deep Forest Velvet 1+4 Mosaic Top
+      const bigW = isDesktop ? Number(((usablePct - gapPct) / 2).toFixed(2)) : usablePct;
+      const bigBlk = makeCardBlock(images[0], {
+        widthPercent: bigW,
+        xPercent: padPct,
+        yPx: cursorY,
+        zIndex: 1,
+        cropPreset: isDesktop ? '1:1' : '4:3',
+        borderRadius: 18,
+        padding: 5,
+        frameBg: '#0d2b22',
+        shadow: 'elevated',
+        motionPreset: 'ken-burns',
+        showCaption: true,
+        captionStyle: 'overlay',
+        captionBadge: 'Royal Exhibition',
+        captionTitle: 'Emerald Velvet Collection',
+        ctaLabel: 'Explore Gallery',
+      });
+      out.push(bigBlk);
+
+      const minis = [
+        cyclePick(images, 1),
+        cyclePick(images, 2),
+        cyclePick(images, 3),
+        cyclePick(images, 4),
+      ];
+      if (isDesktop) {
+        const rightX = Number((padPct + bigW + gapPct).toFixed(2));
+        const miniW = Number(((bigW - gapPct) / 2).toFixed(2));
+        const miniH = Math.round((miniW / 100) * cfg.deviceWidth);
+        minis.forEach((img, idx) => {
+          const r = Math.floor(idx / 2);
+          const c = idx % 2;
+          out.push(
+            makeCardBlock(img, {
+              widthPercent: miniW,
+              xPercent: Number((rightX + c * (miniW + gapPct)).toFixed(2)),
+              yPx: cursorY + r * (miniH + cfg.blockGap),
+              zIndex: 2 + idx,
+              cropPreset: '1:1',
+              borderRadius: 14,
+              padding: 4,
+              frameBg: '#0d2b22',
+              shadow: 'elevated',
+              motionPreset: 'hover-lift',
+            })
+          );
+        });
+        cursorY += Math.max(estimateBlockHeightPx(bigBlk, cfg.deviceWidth), miniH * 2 + cfg.blockGap) + cfg.blockGap + 6;
+      } else {
+        cursorY += estimateBlockHeightPx(bigBlk, cfg.deviceWidth) + cfg.blockGap;
+        const miniGrid = buildMultiColRows(minis, 2, cursorY, 2, cfg, {
+          cropPreset: '1:1',
+          borderRadius: 14,
+          padding: 4,
+          frameBg: '#0d2b22',
+          shadow: 'elevated',
+          motionPreset: 'hover-lift',
+        });
+        out.push(...miniGrid.blocks);
+        cursorY = miniGrid.nextY;
+      }
+
+      const panoStrip = makeStripBlock({
+        images,
+        title: 'Panoramic Velvet Filmstrip',
+        cfg,
+        yPx: cursorY,
+        zIndex: 10,
+        mobileCardWidthPct: 72,
+        aspect: '16:9',
+        borderRadius: 16,
+        frameBg: '#0d2b22',
+        autoPlay: true,
+      });
+      out.push(panoStrip);
+      cursorY += estimateBlockHeightPx(panoStrip, cfg.deviceWidth) + cfg.blockGap;
+
+      const rest = images.length > 5 ? images.slice(5) : images;
+      const tailGrid = buildMultiColRows(rest, isDesktop ? 3 : 2, cursorY, 14, cfg, {
+        cropPreset: '4:5',
+        borderRadius: 14,
+        padding: 5,
+        frameBg: '#0d2b22',
+        shadow: 'elevated',
+        showCaption: true,
+        motionPreset: 'fade-up',
+      });
+      out.push(...tailGrid.blocks);
+      break;
+    }
   }
 
   return out;
 }
+
+const TEMPLATE_THEME_BG: Partial<Record<PageTemplateId, string>> = {
+  'dark-luxury-drop': '#0f172a',
+  'motion-dark-cyber-drop': '#0f172a',
+  'ultra-atelier-editorial': '#faf7f2',
+  'ultra-noir-flagship': '#090d16',
+  'ultra-bento-architect': '#f1f5f9',
+  'ultra-polaroid-scrapbook': '#fff7ed',
+  'ultra-blush-bloom': '#fff1f2',
+  'ultra-emerald-gallery': '#061a14',
+};
 
 export function applyPageTemplate(
   templateId: PageTemplateId,
@@ -2371,15 +3179,16 @@ export function applyPageTemplate(
     return { mobileBlocks: [], desktopBlocks: [] };
   }
 
-  const mobileBlocks = buildSectionForConfig(templateId, images, mobileConfig);
-  const desktopBlocks = buildSectionForConfig(templateId, images, desktopConfig);
+  const themeBg = TEMPLATE_THEME_BG[templateId];
+  const resolvedMobCfg = themeBg ? { ...mobileConfig, pageBg: themeBg } : mobileConfig;
+  const resolvedDskCfg = themeBg ? { ...desktopConfig, pageBg: themeBg } : desktopConfig;
+
+  const mobileBlocks = buildSectionForConfig(templateId, images, resolvedMobCfg);
+  const desktopBlocks = buildSectionForConfig(templateId, images, resolvedDskCfg);
 
   return {
     mobileBlocks,
     desktopBlocks,
-    recommendedPageBg:
-      templateId === 'dark-luxury-drop' || templateId === 'motion-dark-cyber-drop'
-        ? '#0f172a'
-        : undefined,
+    recommendedPageBg: themeBg,
   };
 }

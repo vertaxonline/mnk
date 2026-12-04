@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import {
   computeFreeCanvasHeightPx,
   getRotatedDimensions,
+  isDarkHexColor,
   type MobileImageBlock,
   type MobilePageConfig,
   type MotionPreset,
@@ -37,6 +38,10 @@ const StageBlockImage: React.FC<{ block: MobileImageBlock }> = ({ block }) => {
     (block.crop.height / 100) * rotH
   )}`;
   const innerRadius = Math.max(0, block.borderRadius - Math.round(block.padding * 0.35));
+  const isOverlayCap =
+    block.showCaption &&
+    block.captionStyle === 'overlay' &&
+    Boolean(block.captionTitle || block.captionSubtitle || block.ctaLabel || block.captionBadge);
 
   return (
     <div
@@ -80,6 +85,34 @@ const StageBlockImage: React.FC<{ block: MobileImageBlock }> = ({ block }) => {
           />
         </div>
       </div>
+      {isOverlayCap && (
+        <div
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(9,13,22,0) 32%, rgba(9,13,22,0.84) 100%)',
+          }}
+          className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end p-3.5"
+        >
+          {block.captionBadge && (
+            <span className="mb-1.5 self-start rounded bg-white/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-xs">
+              {block.captionBadge}
+            </span>
+          )}
+          {block.captionTitle && (
+            <div className="text-[15px] leading-tight font-extrabold tracking-tight text-white drop-shadow-xs">
+              {block.captionTitle}
+            </div>
+          )}
+          {block.captionSubtitle && (
+            <div className="mt-0.5 text-[11px] text-slate-100/90">{block.captionSubtitle}</div>
+          )}
+          {block.ctaLabel && (
+            <span className="mt-2 self-start rounded-md bg-white px-2.5 py-1 text-[10px] font-bold text-slate-900 shadow-sm">
+              {block.ctaLabel}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -96,7 +129,9 @@ const StageCarouselBlock: React.FC<{
   const aspectRatio = block.carouselAspectRatio ?? '1:1';
   const cssAspect = aspectRatio.replace(':', ' / ');
   const slideRadius = Math.max(4, block.borderRadius);
-  const isDarkBg = pageBg === '#0f172a';
+  const isDarkPage = isDarkHexColor(pageBg);
+  const slideCardBg = block.frameBg === 'transparent' ? '#ffffff' : block.frameBg;
+  const isDarkSlide = isDarkHexColor(slideCardBg);
   const shadowClass =
     block.shadow === 'elevated'
       ? 'shadow-md'
@@ -136,7 +171,7 @@ const StageCarouselBlock: React.FC<{
       {block.showCaption && block.captionTitle && (
         <div
           className={`mb-1.5 flex items-center justify-between px-0.5 text-xs font-bold ${
-            isDarkBg ? 'text-white' : 'text-slate-900'
+            isDarkPage ? 'text-white' : 'text-slate-900'
           }`}
         >
           <span className="truncate">{block.captionTitle}</span>
@@ -155,7 +190,7 @@ const StageCarouselBlock: React.FC<{
             style={{
               flex: `0 0 ${slideWidthPct}%`,
               borderRadius: `${slideRadius}px`,
-              backgroundColor: block.frameBg === 'transparent' ? '#ffffff' : block.frameBg,
+              backgroundColor: slideCardBg,
             }}
             className={`gitcdn-anim-hover-lift snap-start overflow-hidden ${shadowClass}`}
           >
@@ -179,6 +214,28 @@ const StageCarouselBlock: React.FC<{
                 className="h-full w-full object-cover"
               />
             </div>
+            {(s.captionTitle || s.captionSubtitle || s.ctaLabel) && (
+              <div className="px-2 pt-1.5 pb-1.5">
+                {s.captionTitle && (
+                  <div
+                    className={`truncate text-[11px] font-semibold ${
+                      isDarkSlide ? 'text-white' : 'text-slate-900'
+                    }`}
+                  >
+                    {s.captionTitle}
+                  </div>
+                )}
+                {s.captionSubtitle && (
+                  <div
+                    className={`truncate text-[10px] ${
+                      isDarkSlide ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {s.captionSubtitle}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -197,14 +254,14 @@ export const PageStagePreview: React.FC<PageStagePreviewProps> = ({
   blocks,
   config,
   targetWidthPx,
-  maxViewportHeightPx = 320,
+  maxViewportHeightPx = 360,
 }) => {
   const refWidth = config.deviceWidth || 390;
   const fullHeight = computeFreeCanvasHeightPx(blocks, config);
   const scale = targetWidthPx / refWidth;
   const scaledTotalHeight = Math.round(fullHeight * scale);
   const containerHeight = Math.min(maxViewportHeightPx, scaledTotalHeight);
-  const isDarkBg = config.pageBg === '#0f172a';
+  const isDarkPage = isDarkHexColor(config.pageBg);
   const sortedBlocks = [...blocks].sort((a, b) => a.zIndex - b.zIndex);
 
   return (
@@ -237,7 +294,7 @@ export const PageStagePreview: React.FC<PageStagePreviewProps> = ({
             <div
               style={{
                 padding: `${config.pagePadding}px ${config.pagePadding}px 6px`,
-                color: isDarkBg ? '#ffffff' : '#0f172a',
+                color: isDarkPage ? '#ffffff' : '#0f172a',
               }}
               className="relative z-20 text-base font-bold"
             >
@@ -261,6 +318,15 @@ export const PageStagePreview: React.FC<PageStagePreviewProps> = ({
               blk.motionDelayMs && blk.motionDelayMs > 0
                 ? { animationDelay: `${blk.motionDelayMs}ms` }
                 : undefined;
+
+            const darkCardFrame =
+              blk.frameBg === 'transparent' ? isDarkPage : isDarkHexColor(blk.frameBg);
+
+            const hasBelowCaption =
+              blk.blockType !== 'carousel' &&
+              blk.showCaption &&
+              blk.captionStyle !== 'overlay' &&
+              Boolean(blk.captionTitle || blk.captionSubtitle || blk.ctaLabel);
 
             return (
               <div
@@ -296,6 +362,39 @@ export const PageStagePreview: React.FC<PageStagePreviewProps> = ({
                     className={`overflow-hidden ${shadowClass} ${motionClass}`}
                   >
                     <StageBlockImage block={blk} />
+                    {hasBelowCaption && (
+                      <div className="px-1.5 pt-1.5 pb-1">
+                        {blk.captionTitle && (
+                          <div
+                            className={`truncate text-[12px] font-semibold ${
+                              darkCardFrame ? 'text-white' : 'text-slate-900'
+                            }`}
+                          >
+                            {blk.captionTitle}
+                          </div>
+                        )}
+                        {blk.captionSubtitle && (
+                          <div
+                            className={`truncate text-[10px] ${
+                              darkCardFrame ? 'text-slate-400' : 'text-slate-500'
+                            }`}
+                          >
+                            {blk.captionSubtitle}
+                          </div>
+                        )}
+                        {blk.ctaLabel && (
+                          <span
+                            className={`mt-1 inline-block rounded px-2 py-0.5 text-[10px] font-semibold ${
+                              darkCardFrame
+                                ? 'bg-white text-slate-900'
+                                : 'bg-slate-900 text-white'
+                            }`}
+                          >
+                            {blk.ctaLabel}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

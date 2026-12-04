@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
   Copy,
   ExternalLink,
@@ -12,12 +14,15 @@ import {
   Layers,
   Loader2,
   Maximize2,
+  MessageSquarePlus,
   Monitor,
   PenSquare,
+  RefreshCw,
   Rocket,
   Send,
   Smartphone,
   Sparkles,
+  Star,
   Trash2,
   UploadCloud,
   X,
@@ -86,13 +91,15 @@ type ChatMessage =
       id: string;
       role: 'user';
       promptText: string;
-      assets: ChatImageAsset[];
+      newlyAddedAssets: ChatImageAsset[];
+      totalProjectCount: number;
       createdAt: number;
     }
   | {
       id: string;
       role: 'assistant-templates';
-      assets: ChatImageAsset[];
+      projectAssetsSnapshot: ChatImageAsset[];
+      newlyAddedCount: number;
       promptText: string;
       candidates: CuratedTemplateCandidate[];
       requestedSlug: string | null;
@@ -118,6 +125,28 @@ type ChatMessage =
       needsVaultUnlock?: boolean;
       createdAt: number;
     };
+
+interface ChatProjectThread {
+  id: string;
+  title: string;
+  customSlug: string;
+  projectAssets: ChatImageAsset[];
+  pinnedHeroId: string | null;
+  messages: ChatMessage[];
+  updatedAt: number;
+}
+
+function createEmptyProjectThread(indexNumber: number): ChatProjectThread {
+  return {
+    id: `chat-proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: `Project ${indexNumber}`,
+    customSlug: '',
+    projectAssets: [],
+    pinnedHeroId: null,
+    messages: [],
+    updatedAt: Date.now(),
+  };
+}
 
 interface ChatBuilderViewProps {
   isUnlocked: boolean;
@@ -150,13 +179,14 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
   onNavigateVault,
   onOpenInBuilder,
 }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [pendingAssets, setPendingAssets] = useState<ChatImageAsset[]>([]);
+  const [threads, setThreads] = useState<ChatProjectThread[]>(() => [createEmptyProjectThread(1)]);
+  const [activeThreadId, setActiveThreadId] = useState<string>(() => '');
+  const [pendingComposerAssets, setPendingComposerAssets] = useState<ChatImageAsset[]>([]);
   const [promptInput, setPromptInput] = useState('');
-  const [customSlugInput, setCustomSlugInput] = useState('');
   const [isMeasuring, setIsMeasuring] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [previewViewport, setPreviewViewport] = useState<'mobile' | 'desktop'>('mobile');
+  const [showProjectPool, setShowProjectPool] = useState(true);
   const [deployingKey, setDeployingKey] = useState<string | null>(null);
   const [deployStatusText, setDeployStatusText] = useState<string>('');
   const [copiedUrlId, setCopiedUrlId] = useState<string | null>(null);
@@ -165,6 +195,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
   const [expandedCandidate, setExpandedCandidate] = useState<{
     candidate: CuratedTemplateCandidate;
     messageId: string;
+    threadId: string;
   } | null>(null);
   const [expandedMode, setExpandedMode] = useState<'mobile' | 'desktop'>('mobile');
 
@@ -177,6 +208,17 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const createdBlobUrlsRef = useRef<string[]>([]);
+
+  const activeThread = useMemo(
+    () => threads.find((t) => t.id === activeThreadId) ?? threads[0],
+    [threads, activeThreadId]
+  );
+
+  useEffect(() => {
+    if (!activeThreadId && threads[0]) {
+      setActiveThreadId(threads[0].id);
+    }
+  }, [activeThreadId, threads]);
 
   useEffect(() => {
     return () => {
@@ -194,7 +236,41 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
     const el = chatScrollRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [messages.length, deployingKey]);
+  }, [activeThread?.messages.length, activeThread?.id, deployingKey]);
+
+  const updateActiveThread = useCallback(
+    (updater: (thread: ChatProjectThread) => ChatProjectThread) => {
+      setThreads((prev) =>
+        prev.map((t) => (t.id === activeThread.id ? { ...updater(t), updatedAt: Date.now() } : t))
+      );
+    },
+    [activeThread?.id]
+  );
+
+  const handleStartNewChat = () => {
+    const nextNum = threads.length + 1;
+    const fresh = createEmptyProjectThread(nextNum);
+    setThreads((prev) => [...prev, fresh]);
+    setActiveThreadId(fresh.id);
+    setPendingComposerAssets([]);
+    setPromptInput('');
+  };
+
+  const handleDeleteThread = (threadId: string) => {
+    if (threads.length <= 1) {
+      const fresh = createEmptyProjectThread(1);
+      setThreads([fresh]);
+      setActiveThreadId(fresh.id);
+      setPendingComposerAssets([]);
+      setPromptInput('');
+      return;
+    }
+    const remaining = threads.filter((t) => t.id !== threadId);
+    setThreads(remaining);
+    if (activeThread.id === threadId && remaining[0]) {
+      setActiveThreadId(remaining[0].id);
+    }
+  };
 
   const takenSlugs = useMemo(() => {
     const set = new Set<string>();
@@ -214,7 +290,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
   }, [repoLivePages]);
 
   const slugCheck = useMemo(() => {
-    const trimmed = customSlugInput.trim();
+    const trimmed = activeThread?.customSlug.trim() ?? '';
     if (!trimmed) return { status: 'auto' as const, message: 'Auto-generates unique short link' };
     const clean = normalizeSlugInput(trimmed);
     const fmtErr = validateSlugFormat(clean);
@@ -226,9 +302,8 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
       };
     }
     return { status: 'available' as const, message: `/${clean} is available`, cleanSlug: clean };
-  }, [customSlugInput, takenSlugs]);
+  }, [activeThread?.customSlug, takenSlugs]);
 
-  // Combined CDN images (GitHub + External Hosts) for the optional "Pick from CDN" modal
   const cdnCatalog = useMemo(() => {
     const ghItems = repoImages.map((img) => ({
       id: `gh:${img.path}`,
@@ -250,8 +325,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
   }, [repoImages, externalHistory]);
 
   const cdnFolders = useMemo(() => {
-    const folders = Array.from(new Set(cdnCatalog.map((c) => c.folder))).sort();
-    return folders;
+    return Array.from(new Set(cdnCatalog.map((c) => c.folder))).sort();
   }, [cdnCatalog]);
 
   const filteredCdnCatalog = useMemo(() => {
@@ -279,9 +353,10 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
           createdBlobUrlsRef.current.push(blobUrl);
           const dims = await measureImageDimensions(blobUrl);
           const { orientation, aspectRatio } = classifyOrientation(dims.width, dims.height);
-          const fallbackName = file.name && file.name !== 'image.png'
-            ? file.name
-            : `pasted-image-${Date.now().toString(36).slice(-4)}-${idx + 1}.png`;
+          const fallbackName =
+            file.name && file.name !== 'image.png'
+              ? file.name
+              : `pasted-shot-${Date.now().toString(36).slice(-4)}-${idx + 1}.png`;
           return {
             id: `chat-img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             sourceName: fallbackName,
@@ -296,7 +371,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
           } satisfies ChatImageAsset;
         })
       );
-      setPendingAssets((prev) => [...prev, ...prepared]);
+      setPendingComposerAssets((prev) => [...prev, ...prepared]);
     } finally {
       setIsMeasuring(false);
     }
@@ -317,15 +392,16 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
           } catch {
             // ignore
           }
-          const provider: ChatImageAsset['sourceProvider'] = url.includes('jsdelivr') || url.includes('githubusercontent')
-            ? 'github'
-            : url.includes('imgbb') || url.includes('ibb.co')
-              ? 'imgbb'
-              : url.includes('imagekit')
-                ? 'imagekit'
-                : url.includes('cloudinary')
-                  ? 'cloudinary'
-                  : 'local';
+          const provider: ChatImageAsset['sourceProvider'] =
+            url.includes('jsdelivr') || url.includes('githubusercontent')
+              ? 'github'
+              : url.includes('imgbb') || url.includes('ibb.co')
+                ? 'imgbb'
+                : url.includes('imagekit')
+                  ? 'imagekit'
+                  : url.includes('cloudinary')
+                    ? 'cloudinary'
+                    : 'local';
           return {
             id: `chat-url-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             sourceName: guessedName,
@@ -339,7 +415,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
           } satisfies ChatImageAsset;
         })
       );
-      setPendingAssets((prev) => {
+      setPendingComposerAssets((prev) => {
         const existingUrls = new Set(prev.map((a) => a.srcUrl));
         return [...prev, ...prepared.filter((p) => !existingUrls.has(p.srcUrl))];
       });
@@ -348,7 +424,6 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
     }
   }, []);
 
-  // Global paste support (Ctrl+V screenshots, copied images, or pasted image URLs)
   const handlePasteEvent = useCallback(
     (e: React.ClipboardEvent) => {
       const files: File[] = [];
@@ -428,7 +503,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
           } satisfies ChatImageAsset;
         })
       );
-      setPendingAssets((prev) => [...prev, ...assets]);
+      setPendingComposerAssets((prev) => [...prev, ...assets]);
     } finally {
       setIsMeasuring(false);
     }
@@ -436,7 +511,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
 
   const handleLoadQuickCdnSample = async () => {
     if (cdnCatalog.length === 0) return;
-    const sample = cdnCatalog.slice(0, 6);
+    const sample = cdnCatalog.slice(0, 7);
     setIsMeasuring(true);
     try {
       const assets = await Promise.all(
@@ -457,17 +532,16 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
           } satisfies ChatImageAsset;
         })
       );
-      setPendingAssets((prev) => [...prev, ...assets]);
+      setPendingComposerAssets((prev) => [...prev, ...assets]);
     } finally {
       setIsMeasuring(false);
     }
   };
 
   const handleSendMessage = async () => {
-    let workingAssets = [...pendingAssets];
+    let newlyAdded = [...pendingComposerAssets];
     let cleanPrompt = promptInput.trim();
 
-    // Check if user typed/pasted raw image URLs directly into prompt without blur
     if (/https?:\/\//i.test(cleanPrompt)) {
       const extracted = extractImageUrlsFromText(cleanPrompt);
       if (extracted.urls.length > 0) {
@@ -490,7 +564,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
               } satisfies ChatImageAsset;
             })
           );
-          workingAssets = [...workingAssets, ...added];
+          newlyAdded = [...newlyAdded, ...added];
         } finally {
           setIsMeasuring(false);
         }
@@ -498,74 +572,146 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
       }
     }
 
-    if (workingAssets.length === 0) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `notice-${Date.now()}`,
-          role: 'assistant-notice',
-          tone: 'info',
-          message:
-            'Pehle images upload karein, drag-drop karein, CDN se pick karein, ya directly Ctrl+V se copy-paste karein — phir main aapki images ko best template slots me fit karke designs dikhaunga.',
-          createdAt: Date.now(),
-        },
-      ]);
+    // Combine earlier images in THIS chat thread + newly added images = ONE unified project!
+    const existingSrcUrls = new Set(activeThread.projectAssets.map((a) => a.srcUrl));
+    const uniqueNew = newlyAdded.filter((a) => !existingSrcUrls.has(a.srcUrl));
+    const combinedProjectAssets = [...activeThread.projectAssets, ...uniqueNew];
+
+    if (combinedProjectAssets.length === 0) {
+      updateActiveThread((t) => ({
+        ...t,
+        messages: [
+          ...t.messages,
+          {
+            id: `notice-${Date.now()}`,
+            role: 'assistant-notice',
+            tone: 'info',
+            message:
+              'Pehle images upload karein, drag-drop karein, CDN se pick karein, ya Ctrl+V se copy-paste karein. Ek chat ke andar jitni bhi images aap add karte rahenge wo sab ek hi project me combine hongi (new project ke liye + New Chat dabayein).',
+            createdAt: Date.now(),
+          },
+        ],
+      }));
       return;
     }
 
     const directives = parseChatPromptDirectives(cleanPrompt);
-    const candidates = curateTemplatesForChat(workingAssets, cleanPrompt);
+    const candidates = curateTemplatesForChat(
+      combinedProjectAssets,
+      cleanPrompt,
+      activeThread.pinnedHeroId
+    );
+
+    const nextTitle =
+      directives.customTitle ||
+      (activeThread.messages.length === 0 && cleanPrompt
+        ? cleanPrompt.slice(0, 26)
+        : activeThread.title);
 
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
       role: 'user',
       promptText: cleanPrompt,
-      assets: workingAssets,
+      newlyAddedAssets: uniqueNew,
+      totalProjectCount: combinedProjectAssets.length,
       createdAt: Date.now(),
     };
 
     const replyMsg: ChatMessage = {
       id: `tpl-${Date.now() + 1}`,
       role: 'assistant-templates',
-      assets: workingAssets,
+      projectAssetsSnapshot: combinedProjectAssets,
+      newlyAddedCount: uniqueNew.length,
       promptText: cleanPrompt,
       candidates,
-      requestedSlug: directives.requestedSlug || (customSlugInput.trim() ? normalizeSlugInput(customSlugInput) : null),
+      requestedSlug:
+        directives.requestedSlug ||
+        (activeThread.customSlug.trim() ? normalizeSlugInput(activeThread.customSlug) : null),
       createdAt: Date.now() + 1,
     };
 
-    setMessages((prev) => [...prev, userMsg, replyMsg]);
-    setPendingAssets([]);
+    updateActiveThread((t) => ({
+      ...t,
+      title: nextTitle,
+      projectAssets: combinedProjectAssets,
+      messages: [...t.messages, userMsg, replyMsg],
+    }));
+
+    setPendingComposerAssets([]);
     setPromptInput('');
+  };
+
+  const handleRegenerateCurrentProject = () => {
+    if (activeThread.projectAssets.length === 0) return;
+    const candidates = curateTemplatesForChat(
+      activeThread.projectAssets,
+      '',
+      activeThread.pinnedHeroId
+    );
+    const replyMsg: ChatMessage = {
+      id: `tpl-regen-${Date.now()}`,
+      role: 'assistant-templates',
+      projectAssetsSnapshot: activeThread.projectAssets,
+      newlyAddedCount: 0,
+      promptText: 'Refreshed from updated project image pool',
+      candidates,
+      requestedSlug: activeThread.customSlug.trim()
+        ? normalizeSlugInput(activeThread.customSlug)
+        : null,
+      createdAt: Date.now(),
+    };
+    updateActiveThread((t) => ({
+      ...t,
+      messages: [...t.messages, replyMsg],
+    }));
+  };
+
+  const handleRemoveProjectAsset = (assetId: string) => {
+    updateActiveThread((t) => ({
+      ...t,
+      projectAssets: t.projectAssets.filter((a) => a.id !== assetId),
+      pinnedHeroId: t.pinnedHeroId === assetId ? null : t.pinnedHeroId,
+    }));
   };
 
   const handleSelectAndDeploy = async (
     candidate: CuratedTemplateCandidate,
     messageAssets: ChatImageAsset[],
     msgRequestedSlug: string | null,
-    keyId: string
+    keyId: string,
+    targetThreadId: string
   ) => {
     if (deployingKey) return;
 
-    // Determine desired slug cleanly and enforce duplicate protection
+    const targetThread = threads.find((t) => t.id === targetThreadId) ?? activeThread;
+
     let finalSlug = '';
-    const userDesired = customSlugInput.trim()
-      ? normalizeSlugInput(customSlugInput)
+    const userDesired = targetThread.customSlug.trim()
+      ? normalizeSlugInput(targetThread.customSlug)
       : msgRequestedSlug;
 
     if (userDesired) {
       const fmtErr = validateSlugFormat(userDesired);
       if (fmtErr) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `err-${Date.now()}`,
-            role: 'assistant-notice',
-            tone: 'error',
-            message: `Invalid slug "${userDesired}": ${fmtErr}`,
-            createdAt: Date.now(),
-          },
-        ]);
+        setThreads((prev) =>
+          prev.map((t) =>
+            t.id === targetThread.id
+              ? {
+                  ...t,
+                  messages: [
+                    ...t.messages,
+                    {
+                      id: `err-${Date.now()}`,
+                      role: 'assistant-notice',
+                      tone: 'error',
+                      message: `Invalid slug "${userDesired}": ${fmtErr}`,
+                      createdAt: Date.now(),
+                    },
+                  ],
+                }
+              : t
+          )
+        );
         return;
       }
       let isTakenRemotely = false;
@@ -581,16 +727,25 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
         // ignore if server endpoint unavailable
       }
       if (takenSlugs.has(userDesired) || isTakenRemotely) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `dup-${Date.now()}`,
-            role: 'assistant-notice',
-            tone: 'error',
-            message: `"/${userDesired}" pehle se use ho raha hai (duplicate slug). Top bar me koi naya slug daalein ya box khaali chhodein auto-unique URL ke liye.`,
-            createdAt: Date.now(),
-          },
-        ]);
+        setThreads((prev) =>
+          prev.map((t) =>
+            t.id === targetThread.id
+              ? {
+                  ...t,
+                  messages: [
+                    ...t.messages,
+                    {
+                      id: `dup-${Date.now()}`,
+                      role: 'assistant-notice',
+                      tone: 'error',
+                      message: `"/${userDesired}" pehle se use ho raha hai (duplicate slug). Top bar me koi naya slug daalein ya box khaali chhodein auto-unique URL ke liye.`,
+                      createdAt: Date.now(),
+                    },
+                  ],
+                }
+              : t
+          )
+        );
         return;
       }
       finalSlug = userDesired;
@@ -598,23 +753,31 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
       finalSlug = generateUniqueRandomSlug(takenSlugs);
     }
 
-    // Check if any local/pasted File images need GitHub CDN upload first
     const localAssets = messageAssets.filter(
       (a) => a.file && (a.srcUrl.startsWith('blob:') || a.srcUrl.startsWith('data:'))
     );
 
     if (localAssets.length > 0 && (!isUnlocked || !token || !owner || !repo)) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `vault-req-${Date.now()}`,
-          role: 'assistant-notice',
-          tone: 'error',
-          message: `${localAssets.length} pasted/local image(s) ko permanent live URL par host karne ke liye pehle Token Vault unlock/connect karein — phir dubara "Select & Deploy Live" click karein (aapka chat yahin safe hai).`,
-          needsVaultUnlock: true,
-          createdAt: Date.now(),
-        },
-      ]);
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === targetThread.id
+            ? {
+                ...t,
+                messages: [
+                  ...t.messages,
+                  {
+                    id: `vault-req-${Date.now()}`,
+                    role: 'assistant-notice',
+                    tone: 'error',
+                    message: `${localAssets.length} pasted/local image(s) ko permanent live URL par host karne ke liye pehle Token Vault unlock/connect karein — phir dubara "Select & Deploy Live" click karein (aapke saare project images yahin safe hain).`,
+                    needsVaultUnlock: true,
+                    createdAt: Date.now(),
+                  },
+                ],
+              }
+            : t
+        )
+      );
       return;
     }
 
@@ -622,19 +785,18 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
     setDeployStatusText(
       localAssets.length > 0
         ? `Uploading ${localAssets.length} image(s) to GitHub CDN...`
-        : 'Preparing responsive HTML...'
+        : 'Preparing responsive flagship HTML...'
     );
 
     try {
       const urlMap = new Map<string, { cdnUrl: string; rawUrl: string }>();
       const uploadFolder = `hostingImages/chat-pages/${finalSlug}`;
 
-      // 1. Upload local / Ctrl+V pasted images sequentially/cleanly so GitHub tree doesn't race
       for (let i = 0; i < localAssets.length; i++) {
         const asset = localAssets[i];
         if (!asset.file || !token) continue;
         setDeployStatusText(
-          `Uploading image ${i + 1}/${localAssets.length} (${asset.sourceName}) to CDN...`
+          `Uploading ${i + 1}/${localAssets.length} (${asset.sourceName}) to CDN...`
         );
         const processed = await processImageForUpload(asset.file, {
           mode: 'optimize-webp',
@@ -698,7 +860,6 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
       const resolvedOwnerLabel = (creatorLabel || owner || 'Chat Studio').trim();
       const pageTitle = candidate.mobileConfig.headerTitle || `${candidate.template.name}`;
 
-      // 2. Best-effort sync to Express live room
       try {
         await fetch(`/api/live-page/${encodeURIComponent(finalSlug)}`, {
           method: 'POST',
@@ -718,7 +879,6 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
         // Express optional when deployed statically
       }
 
-      // 3. Push live-page/<slug>/index.html & update live-page/registry.json in GitHub
       let gitHubSynced = false;
       if (isUnlocked && token && owner && repo) {
         await uploadTextFileToGitHub({
@@ -748,7 +908,6 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
         gitHubSynced = true;
       }
 
-      // 4. Persist page into PageBuilder localStorage so user can refine anytime
       const newPageId = `page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const newRecord: SavedPageRecord = {
         id: newPageId,
@@ -795,34 +954,65 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
         owner && repo ? buildPortableLiveUrl(finalSlug, { owner, repo, branch: branch || 'main' }) : shortUrl;
 
       setExpandedCandidate(null);
-      setCustomSlugInput('');
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `dep-${Date.now()}`,
-          role: 'assistant-deployed',
-          templateName: candidate.template.name,
-          slug: finalSlug,
-          shortUrl,
-          portableUrl,
-          pageId: newPageId,
-          uploadedImagesCount: localAssets.length,
-          gitHubSynced,
-          createdAt: Date.now(),
-        },
-      ]);
+      // Update project assets with hosted CDN URLs so future edits don't re-upload the same blobs!
+      setThreads((prev) =>
+        prev.map((t) => {
+          if (t.id !== targetThread.id) return t;
+          const promotedAssets = t.projectAssets.map((a) => {
+            const mapped = urlMap.get(a.srcUrl);
+            if (!mapped) return a;
+            return {
+              ...a,
+              srcUrl: mapped.cdnUrl,
+              fallbackUrl: mapped.rawUrl,
+              sourceProvider: 'github' as const,
+              file: undefined,
+            };
+          });
+          return {
+            ...t,
+            customSlug: '',
+            projectAssets: promotedAssets,
+            messages: [
+              ...t.messages,
+              {
+                id: `dep-${Date.now()}`,
+                role: 'assistant-deployed',
+                templateName: candidate.template.name,
+                slug: finalSlug,
+                shortUrl,
+                portableUrl,
+                pageId: newPageId,
+                uploadedImagesCount: localAssets.length,
+                gitHubSynced,
+                createdAt: Date.now(),
+              },
+            ],
+          };
+        })
+      );
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `dep-err-${Date.now()}`,
-          role: 'assistant-notice',
-          tone: 'error',
-          message: err instanceof Error ? err.message : 'Deployment failed. Please try again.',
-          createdAt: Date.now(),
-        },
-      ]);
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === targetThread.id
+            ? {
+                ...t,
+                messages: [
+                  ...t.messages,
+                  {
+                    id: `dep-err-${Date.now()}`,
+                    role: 'assistant-notice',
+                    tone: 'error',
+                    message:
+                      err instanceof Error ? err.message : 'Deployment failed. Please try again.',
+                    createdAt: Date.now(),
+                  },
+                ],
+              }
+            : t
+        )
+      );
     } finally {
       setDeployingKey(null);
       setDeployStatusText('');
@@ -835,17 +1025,19 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
     setTimeout(() => setCopiedUrlId(null), 1800);
   };
 
-  const orientationCounts = useMemo(() => {
+  const pendingCounts = useMemo(() => {
     let landscape = 0;
     let portrait = 0;
     let square = 0;
-    pendingAssets.forEach((a) => {
+    pendingComposerAssets.forEach((a) => {
       if (a.orientation === 'landscape') landscape++;
       else if (a.orientation === 'portrait') portrait++;
       else square++;
     });
     return { landscape, portrait, square };
-  }, [pendingAssets]);
+  }, [pendingComposerAssets]);
+
+  if (!activeThread) return null;
 
   return (
     <div
@@ -860,58 +1052,98 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
       onDrop={handleDropFiles}
       className="relative flex h-full flex-col overflow-hidden bg-slate-50 dark:bg-slate-950"
     >
-      {/* Full-View Drag Overlay */}
+      {/* Drag Drop Overlay */}
       {isDraggingOver && (
         <div
           onDragLeave={() => setIsDraggingOver(false)}
-          className="absolute inset-0 z-40 flex items-center justify-center bg-blue-600/15 backdrop-blur-xs border-2 border-dashed border-blue-500 m-2 rounded-2xl"
+          className="absolute inset-0 z-40 m-2 flex items-center justify-center rounded-2xl border-2 border-dashed border-blue-500 bg-blue-600/15 backdrop-blur-xs"
         >
           <div className="rounded-2xl bg-white px-6 py-4 text-center shadow-xl dark:bg-slate-900">
             <UploadCloud className="mx-auto h-8 w-8 text-blue-600" />
             <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Drop unlimited images anywhere
+              Drop images into {activeThread.title}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Smart analyzer will match aspect ratios & build live templates
+              Added to this chat project automatically
             </p>
           </div>
         </div>
       )}
 
-      {/* Top Subdomain / Mode Bar */}
-      <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-blue-600">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                <span>Smart Template Chat</span>
-                <span className="text-slate-300 dark:text-slate-600">·</span>
-                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-                  {isUnlocked && owner && repo
-                    ? `${owner}/${repo}`
-                    : 'Local Live Mode (Unlock Vault for CDN hosting)'}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Paste (<kbd className="rounded border border-slate-300 px-1 font-mono text-[10px] dark:border-slate-700">Ctrl+V</kbd>) screenshots/URLs or drop unlimited images — click any template to auto-deploy live.
-              </p>
-            </div>
+      {/* Top Project Chat Switcher + Subdomain Slug Bar */}
+      <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5">
+          {/* Chat Thread Tabs (Each Chat = Separate Unified Project) */}
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+            {threads.map((t) => {
+              const isCurrent = t.id === activeThread.id;
+              return (
+                <div
+                  key={t.id}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    isCurrent
+                      ? 'border-slate-900 bg-slate-900 text-white dark:border-blue-600 dark:bg-blue-600'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveThreadId(t.id)}
+                    className="flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <span className="max-w-28 truncate">{t.title}</span>
+                    <span
+                      className={`font-mono text-[10px] ${
+                        isCurrent ? 'text-slate-300 dark:text-blue-100' : 'text-slate-400'
+                      }`}
+                    >
+                      ({t.projectAssets.length})
+                    </span>
+                  </button>
+                  {threads.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteThread(t.id);
+                      }}
+                      aria-label={`Close ${t.title}`}
+                      className="ml-0.5 rounded p-0.5 opacity-70 hover:opacity-100"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={handleStartNewChat}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-blue-400 bg-blue-50/70 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              New Chat
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Subdomain / Custom Slug Input */}
+            {/* Custom Slug Input for This Chat */}
             <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 dark:border-slate-700 dark:bg-slate-800">
               <Globe className="mr-1.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
               <span className="text-xs text-slate-400 select-none">/</span>
               <input
                 type="text"
-                value={customSlugInput}
-                onChange={(e) => setCustomSlugInput(normalizeSlugInput(e.target.value))}
+                value={activeThread.customSlug}
+                onChange={(e) =>
+                  updateActiveThread((t) => ({
+                    ...t,
+                    customSlug: normalizeSlugInput(e.target.value),
+                  }))
+                }
                 placeholder="auto-slug (e.g. aman)"
-                className="w-36 bg-transparent pl-0.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
+                className="w-32 bg-transparent pl-0.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
               />
               {slugCheck.status === 'available' && (
                 <span className="ml-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -919,7 +1151,10 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                 </span>
               )}
               {slugCheck.status === 'taken' && (
-                <span className="ml-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400" title={slugCheck.message}>
+                <span
+                  className="ml-1 text-[10px] font-semibold text-rose-600 dark:text-rose-400"
+                  title={slugCheck.message}
+                >
                   Taken
                 </span>
               )}
@@ -929,39 +1164,140 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
               <button
                 type="button"
                 onClick={onNavigateVault}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-200"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-200"
               >
                 <KeyRound className="h-3.5 w-3.5" />
                 Connect Vault
               </button>
             )}
 
-            {messages.length > 0 && (
+            {activeThread.messages.length > 0 && (
               <button
                 type="button"
-                onClick={() => setMessages([])}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                onClick={() => handleDeleteThread(activeThread.id)}
+                title="Reset current project chat"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Clear
+                Reset
               </button>
             )}
           </div>
         </div>
+
+        {/* Active Project Unified Asset Bar (Accumulates All Images in This Chat) */}
+        {activeThread.projectAssets.length > 0 && (
+          <div className="mx-auto mt-2 max-w-6xl rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2 dark:border-slate-700/80 dark:bg-slate-800/60">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowProjectPool((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+              >
+                <Layers className="h-3.5 w-3.5 text-blue-600" />
+                <span>
+                  {activeThread.title} · Unified Project Pool ({activeThread.projectAssets.length}{' '}
+                  images)
+                </span>
+                {showProjectPool ? (
+                  <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                )}
+              </button>
+
+              <div className="flex items-center gap-2">
+                <span className="hidden text-[11px] text-slate-500 sm:inline dark:text-slate-400">
+                  Click ★ to pin any Hero · All images stay together in this chat
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRegenerateCurrentProject}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Refresh Designs
+                </button>
+              </div>
+            </div>
+
+            {showProjectPool && (
+              <div className="no-scrollbar mt-2 flex items-center gap-2 overflow-x-auto pb-0.5">
+                {activeThread.projectAssets.map((asset) => {
+                  const isPinned = activeThread.pinnedHeroId === asset.id;
+                  return (
+                    <div
+                      key={asset.id}
+                      className={`group relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border bg-white dark:bg-slate-900 ${
+                        isPinned
+                          ? 'border-amber-500 ring-2 ring-amber-400/50'
+                          : 'border-slate-200 dark:border-slate-700'
+                      }`}
+                      title={`${asset.sourceName} (${asset.naturalWidth}×${asset.naturalHeight} · ${asset.orientation})`}
+                    >
+                      <img
+                        src={asset.srcUrl}
+                        alt={asset.sourceName}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateActiveThread((t) => ({
+                            ...t,
+                            pinnedHeroId: t.pinnedHeroId === asset.id ? null : asset.id,
+                          }))
+                        }
+                        title={isPinned ? 'Unpin Hero' : 'Pin as Primary Hero'}
+                        className={`absolute top-0.5 left-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[9px] ${
+                          isPinned
+                            ? 'bg-amber-500 text-white'
+                            : 'bg-slate-950/65 text-slate-200 opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
+                        <Star className="h-2.5 w-2.5 fill-current" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveProjectAsset(asset.id)}
+                        title="Remove from project"
+                        className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-slate-950/75 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-rose-600"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                      <span className="absolute right-0.5 bottom-0.5 rounded bg-slate-950/75 px-1 py-0.5 text-[8px] font-medium text-white">
+                        {asset.orientation === 'landscape'
+                          ? 'Wide'
+                          : asset.orientation === 'portrait'
+                            ? 'Tall'
+                            : '1:1'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Chat Message Stream */}
       <div ref={chatScrollRef} className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-6">
-          {messages.length === 0 && (
+          {activeThread.messages.length === 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
                 <div className="max-w-xl space-y-2">
                   <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-                    Drop Images or Paste (Ctrl+V) — Get Live Deployable Pages Instantly
+                    {activeThread.title}: Add Unlimited Images or Paste (Ctrl+V)
                   </h2>
                   <p className="text-sm text-slate-600 dark:text-slate-300">
-                    Jitni chaahe utni images upload karein ya copy-paste karein. Har image ka width/height analyze karke wide banners ko Hero slot me, portrait shots ko 4:5 Lookbook cards me aur extra photos ko Swipe Strips me automatically fit kar diya jaata hai.
+                    Is chat me aap jitni bhi images (ek baar me ya baad me aur images add karke) bhejenge,{' '}
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      wo sab milkar ek hi Project banati hain
+                    </span>
+                    . Har turn par aapki saari images ko use karke 8 high-level flagship designs (Vogue Ivory, Obsidian Noir, Swiss Bento, Kinetic Runway, Polaroid Collage, Storefront Drop, Couture Rose, Royal Emerald) taiyar milenge!
                   </p>
                   <div className="flex flex-wrap gap-2 pt-1 text-xs text-slate-500 dark:text-slate-400">
                     <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-slate-800">
@@ -970,11 +1306,11 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-slate-800">
                       <Layers className="h-3.5 w-3.5 text-blue-600" />
-                      Smart Slot Auto-Fit
+                      1 Chat = 1 Unified Project
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 dark:bg-slate-800">
                       <Rocket className="h-3.5 w-3.5 text-blue-600" />
-                      1-Click Select → Live Subdomain URL
+                      Click Select → Live Subdomain URL
                     </span>
                   </div>
                 </div>
@@ -1004,7 +1340,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                         className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
                       >
                         <Sparkles className="h-4 w-4" />
-                        Load Sample Batch
+                        Load 7 Sample Images
                       </button>
                     </>
                   )}
@@ -1013,40 +1349,44 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
             </div>
           )}
 
-          {messages.map((msg) => {
+          {activeThread.messages.map((msg) => {
             if (msg.role === 'user') {
               return (
                 <div key={msg.id} className="flex justify-end">
                   <div className="max-w-3xl rounded-2xl rounded-br-xs bg-slate-900 px-4 py-3 text-white shadow-xs dark:bg-blue-600">
                     {msg.promptText && (
-                      <p className="mb-2 text-sm whitespace-pre-wrap">{msg.promptText}</p>
+                      <p className="mb-1.5 text-sm whitespace-pre-wrap">{msg.promptText}</p>
                     )}
-                    <div className="mb-1.5 flex items-center justify-between gap-4 text-[11px] text-slate-300 dark:text-blue-100">
-                      <span>{msg.assets.length} image(s) sent for template fitting</span>
+                    <div className="text-[11px] text-slate-300 dark:text-blue-100">
+                      {msg.newlyAddedAssets.length > 0
+                        ? `+${msg.newlyAddedAssets.length} new image(s) added · Project total: ${msg.totalProjectCount} image(s)`
+                        : `Updated layout prompt across all ${msg.totalProjectCount} project image(s)`}
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {msg.assets.map((asset) => (
-                        <div
-                          key={asset.id}
-                          className="relative h-16 w-16 overflow-hidden rounded-lg border border-white/20 bg-slate-800"
-                          title={`${asset.sourceName} (${asset.naturalWidth}×${asset.naturalHeight} · ${asset.orientation})`}
-                        >
-                          <img
-                            src={asset.srcUrl}
-                            alt={asset.sourceName}
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover"
-                          />
-                          <span className="absolute right-0.5 bottom-0.5 rounded bg-slate-950/80 px-1 py-0.5 text-[9px] font-medium text-white">
-                            {asset.orientation === 'landscape'
-                              ? 'Wide'
-                              : asset.orientation === 'portrait'
-                                ? 'Tall'
-                                : '1:1'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    {msg.newlyAddedAssets.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {msg.newlyAddedAssets.map((asset) => (
+                          <div
+                            key={asset.id}
+                            className="relative h-14 w-14 overflow-hidden rounded-lg border border-white/20 bg-slate-800"
+                            title={`${asset.sourceName} (${asset.naturalWidth}×${asset.naturalHeight})`}
+                          >
+                            <img
+                              src={asset.srcUrl}
+                              alt={asset.sourceName}
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover"
+                            />
+                            <span className="absolute right-0.5 bottom-0.5 rounded bg-slate-950/80 px-1 py-0.5 text-[8px] font-medium text-white">
+                              {asset.orientation === 'landscape'
+                                ? 'Wide'
+                                : asset.orientation === 'portrait'
+                                  ? 'Tall'
+                                  : '1:1'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -1091,12 +1431,15 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                           </div>
                           <div className="text-xs text-emerald-800/80 dark:text-emerald-300">
                             Slug <span className="font-mono font-semibold">/{msg.slug}</span>
-                            {msg.uploadedImagesCount > 0 && ` · ${msg.uploadedImagesCount} image(s) hosted to CDN`}
-                            {msg.gitHubSynced ? ' · Saved to GitHub Live Registry' : ' · Active in Local Live Room'}
+                            {msg.uploadedImagesCount > 0 &&
+                              ` · ${msg.uploadedImagesCount} image(s) hosted to CDN`}
+                            {msg.gitHubSynced
+                              ? ' · Saved to GitHub Live Registry'
+                              : ' · Active in Local Live Room'}
                           </div>
                         </div>
 
-                        <div className="rounded-xl border border-emerald-200 bg-white p-3 space-y-2 dark:border-emerald-800/60 dark:bg-slate-900">
+                        <div className="space-y-2 rounded-xl border border-emerald-200 bg-white p-3 dark:border-emerald-800/60 dark:bg-slate-900">
                           <div>
                             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                               Live Subdomain / Short URL
@@ -1157,7 +1500,9 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                                 </a>
                                 <button
                                   type="button"
-                                  onClick={() => void handleCopyUrl(msg.portableUrl, `${msg.id}-port`)}
+                                  onClick={() =>
+                                    void handleCopyUrl(msg.portableUrl, `${msg.id}-port`)
+                                  }
                                   className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                                 >
                                   {copiedUrlId === `${msg.id}-port` ? (
@@ -1195,24 +1540,30 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
             }
 
             // assistant-templates bubble
-            const wideCount = msg.assets.filter((a) => a.orientation === 'landscape').length;
-            const tallCount = msg.assets.filter((a) => a.orientation === 'portrait').length;
-            const sqCount = msg.assets.filter((a) => a.orientation === 'square').length;
+            const wideCount = msg.projectAssetsSnapshot.filter(
+              (a) => a.orientation === 'landscape'
+            ).length;
+            const tallCount = msg.projectAssetsSnapshot.filter(
+              (a) => a.orientation === 'portrait'
+            ).length;
+            const sqCount = msg.projectAssetsSnapshot.filter(
+              (a) => a.orientation === 'square'
+            ).length;
 
             return (
               <div key={msg.id} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
                   <div className="space-y-0.5">
                     <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {msg.candidates.length} Ready-Made Templates Fitted With Your {msg.assets.length} Image(s)
+                      {msg.candidates.length} Flagship High-Level Designs · All{' '}
+                      {msg.projectAssetsSnapshot.length} Project Image(s) Fitted
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Aspect analysis: {wideCount} Wide · {tallCount} Portrait · {sqCount} Square — click{' '}
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">Select & Deploy Live</span> on any design to publish instantly.
+                      Pool: {wideCount} Wide · {tallCount} Portrait · {sqCount} Square — each card
+                      is scrollable & responsive across Mobile and Desktop.
                     </div>
                   </div>
 
-                  {/* Mobile / Desktop Preview Switcher across Cards */}
                   <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
                     <button
                       type="button"
@@ -1241,8 +1592,8 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                   </div>
                 </div>
 
-                {/* Live Template Cards Grid */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {/* Flagship Gallery Grid */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   {msg.candidates.map((cand) => {
                     const cardKey = `${msg.id}:${cand.template.id}`;
                     const isDeployingThis = deployingKey === cardKey;
@@ -1256,42 +1607,52 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                         key={cardKey}
                         className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
                       >
-                        {/* Live Scaled Preview Stage */}
+                        {/* Live Scaled Interactive Preview */}
                         <div className="relative flex items-start justify-center border-b border-slate-100 bg-slate-100/80 p-3 dark:border-slate-800 dark:bg-slate-950/70">
                           <div className="overflow-hidden rounded-xl border border-slate-200/80 shadow-sm dark:border-slate-700">
                             <PageStagePreview
                               blocks={blocks}
                               config={cfg}
-                              targetWidthPx={previewViewport === 'mobile' ? 210 : 280}
-                              maxViewportHeightPx={285}
+                              targetWidthPx={previewViewport === 'mobile' ? 232 : 280}
+                              maxViewportHeightPx={365}
                             />
                           </div>
 
                           <button
                             type="button"
                             onClick={() => {
-                              setExpandedCandidate({ candidate: cand, messageId: msg.id });
+                              setExpandedCandidate({
+                                candidate: cand,
+                                messageId: msg.id,
+                                threadId: activeThread.id,
+                              });
                               setExpandedMode(previewViewport);
                             }}
-                            title="Expand Mobile & Desktop Preview"
+                            title="Expand Mobile & Desktop Full Preview"
                             className="absolute top-2.5 right-2.5 rounded-lg border border-slate-200 bg-white/95 p-1.5 text-slate-600 shadow-xs hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-300"
                           >
                             <Maximize2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
-                        {/* Template Info & Auto-Deploy CTA */}
                         <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                              <h3 className="text-sm font-bold text-slate-900 truncate dark:text-slate-100">
-                                {cand.template.name}
-                              </h3>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  style={{ backgroundColor: cand.themeBg }}
+                                  className="h-3 w-3 shrink-0 rounded-full border border-slate-300 dark:border-slate-600"
+                                  title={`Canvas theme ${cand.themeBg}`}
+                                />
+                                <h3 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                                  {cand.template.name}
+                                </h3>
+                              </div>
                               <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
                                 {cand.accentLabel}
                               </span>
                             </div>
-                            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                            <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
                               {cand.fitSummary}
                             </p>
                           </div>
@@ -1302,17 +1663,18 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                             onClick={() =>
                               void handleSelectAndDeploy(
                                 cand,
-                                msg.assets,
+                                msg.projectAssetsSnapshot,
                                 msg.requestedSlug,
-                                cardKey
+                                cardKey,
+                                activeThread.id
                               )
                             }
-                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
+                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
                           >
                             {isDeployingThis ? (
                               <>
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                <span>{deployStatusText || 'Deploying...'}</span>
+                                <span className="truncate">{deployStatusText || 'Deploying...'}</span>
                               </>
                             ) : (
                               <>
@@ -1335,31 +1697,30 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
       {/* Bottom Multi-Modal Composer */}
       <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto max-w-6xl space-y-2.5">
-          {/* Pending Image Tray */}
-          {(pendingAssets.length > 0 || isMeasuring) && (
+          {(pendingComposerAssets.length > 0 || isMeasuring) && (
             <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800/60">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-slate-700 dark:text-slate-200">
-                  {pendingAssets.length} image(s) queued
-                  {pendingAssets.length > 0 &&
-                    ` · ${orientationCounts.landscape} Wide · ${orientationCounts.portrait} Portrait · ${orientationCounts.square} Square`}
-                  {isMeasuring && ' · Reading dimensions...'}
+                  +{pendingComposerAssets.length} new image(s) queued to add to {activeThread.title}
+                  {pendingComposerAssets.length > 0 &&
+                    ` (${pendingCounts.landscape} Wide · ${pendingCounts.portrait} Tall · ${pendingCounts.square} Sq)`}
+                  {isMeasuring && ' · Measuring...'}
                 </span>
-                {pendingAssets.length > 0 && (
+                {pendingComposerAssets.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setPendingAssets([])}
+                    onClick={() => setPendingComposerAssets([])}
                     className="text-[11px] font-medium text-rose-600 hover:underline dark:text-rose-400"
                   >
-                    Clear All
+                    Clear Queue
                   </button>
                 )}
               </div>
               <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
-                {pendingAssets.map((asset) => (
+                {pendingComposerAssets.map((asset) => (
                   <div
                     key={asset.id}
-                    className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
+                    className="group relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
                     title={`${asset.sourceName} (${asset.naturalWidth}×${asset.naturalHeight})`}
                   >
                     <img
@@ -1368,7 +1729,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
                     />
-                    <span className="absolute bottom-0.5 left-0.5 rounded bg-slate-950/75 px-1 py-0.5 text-[9px] font-medium text-white">
+                    <span className="absolute bottom-0.5 left-0.5 rounded bg-slate-950/75 px-1 py-0.5 text-[8px] font-medium text-white">
                       {asset.orientation === 'landscape'
                         ? 'Wide'
                         : asset.orientation === 'portrait'
@@ -1378,7 +1739,9 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        setPendingAssets((prev) => prev.filter((item) => item.id !== asset.id))
+                        setPendingComposerAssets((prev) =>
+                          prev.filter((item) => item.id !== asset.id)
+                        )
                       }
                       aria-label={`Remove ${asset.sourceName}`}
                       className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-slate-950/80 text-white hover:bg-rose-600"
@@ -1391,7 +1754,6 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
             </div>
           )}
 
-          {/* Input Controls Row */}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <input
               ref={fileInputRef}
@@ -1410,7 +1772,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                title="Upload unlimited images from device"
+                title="Upload unlimited images into this chat project"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 <ImagePlus className="h-4 w-4 text-blue-600" />
@@ -1420,7 +1782,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowCdnPicker(true)}
-                  title="Pick from uploaded CDN library"
+                  title="Pick images from uploaded CDN library"
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
                   <FolderOpen className="h-4 w-4 text-slate-500" />
@@ -1440,7 +1802,11 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                     void handleSendMessage();
                   }
                 }}
-                placeholder='Paste images (Ctrl+V) or URLs, or type style e.g. "dark motion bento, slug: diwali"'
+                placeholder={
+                  activeThread.projectAssets.length > 0
+                    ? `Add more images or paste URLs into ${activeThread.title}, or write e.g. "dark noir, title: Eid Drop"`
+                    : 'Paste images (Ctrl+V) or URLs, drop unlimited files, or type style e.g. "title: Festive Edit, slug: diwali"'
+                }
                 className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-900"
               />
             </div>
@@ -1452,7 +1818,11 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <Send className="h-4 w-4" />
-              <span className="whitespace-nowrap">Build Templates</span>
+              <span className="whitespace-nowrap">
+                {activeThread.projectAssets.length > 0 && pendingComposerAssets.length === 0
+                  ? 'Update Designs'
+                  : 'Build Flagship'}
+              </span>
             </button>
           </div>
         </div>
@@ -1461,7 +1831,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
       {/* Expanded Full Preview Modal */}
       {expandedCandidate && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
           onClick={() => setExpandedCandidate(null)}
         >
           <div
@@ -1528,8 +1898,8 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                       ? expandedCandidate.candidate.mobileConfig
                       : expandedCandidate.candidate.desktopConfig
                   }
-                  targetWidthPx={expandedMode === 'mobile' ? 360 : 720}
-                  maxViewportHeightPx={560}
+                  targetWidthPx={expandedMode === 'mobile' ? 360 : 740}
+                  maxViewportHeightPx={580}
                 />
               </div>
             </div>
@@ -1546,17 +1916,19 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                 type="button"
                 disabled={Boolean(deployingKey)}
                 onClick={() => {
-                  const sourceMsg = messages.find(
+                  const targetThread = threads.find((t) => t.id === expandedCandidate.threadId);
+                  const sourceMsg = targetThread?.messages.find(
                     (m): m is Extract<ChatMessage, { role: 'assistant-templates' }> =>
                       m.id === expandedCandidate.messageId && m.role === 'assistant-templates'
                   );
-                  if (!sourceMsg) return;
+                  if (!sourceMsg || !targetThread) return;
                   const cardKey = `${sourceMsg.id}:${expandedCandidate.candidate.template.id}`;
                   void handleSelectAndDeploy(
                     expandedCandidate.candidate,
-                    sourceMsg.assets,
+                    sourceMsg.projectAssetsSnapshot,
                     sourceMsg.requestedSlug,
-                    cardKey
+                    cardKey,
+                    targetThread.id
                   );
                 }}
                 className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-blue-600"
@@ -1585,7 +1957,7 @@ export const ChatBuilderView: React.FC<ChatBuilderViewProps> = ({
                   Pick Images from CDN Library
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Select any number of images to add into your Chat Builder batch.
+                  Select any number of images to add into {activeThread.title}.
                 </p>
               </div>
               <button
