@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1796400504370,
+  "updatedAt": 1796401871051,
   "pages": {
     "87": {
       "slug": "87",
@@ -28,6 +28,13 @@
       "ownerLabel": "vertaxonline",
       "path": "live-page/8684e/index.html",
       "updatedAt": 1796400503960
+    },
+    "6285s": {
+      "slug": "6285s",
+      "name": "Live Showcase — Floating Parallax Atelier",
+      "ownerLabel": "vertaxonline",
+      "path": "live-page/6285s/index.html",
+      "updatedAt": 1796401870572
     }
   }
 }
