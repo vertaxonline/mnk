@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1796392377524,
+  "updatedAt": 1796394242425,
   "pages": {
     "page-2-77300": {
       "slug": "page-2-77300",
@@ -7,6 +7,13 @@
       "ownerLabel": "vertaxonline",
       "path": "live-page/page-2-77300/index.html",
       "updatedAt": 1796392377037
+    },
+    "akhilesh": {
+      "slug": "akhilesh",
+      "name": "Page 4",
+      "ownerLabel": "vertaxonline",
+      "path": "live-page/akhilesh/index.html",
+      "updatedAt": 1796394242051
     }
   }
 }
