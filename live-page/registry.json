@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1796406381080,
+  "updatedAt": 1796406520151,
   "pages": {
     "87": {
       "slug": "87",
@@ -49,6 +49,13 @@
       "ownerLabel": "vertaxonline",
       "path": "live-page/8426n/index.html",
       "updatedAt": 1796406380645
+    },
+    "7939v": {
+      "slug": "7939v",
+      "name": "Live Showcase — Obsidian Cyber Noir",
+      "ownerLabel": "vertaxonline",
+      "path": "live-page/7939v/index.html",
+      "updatedAt": 1796406519751
     }
   }
 }
