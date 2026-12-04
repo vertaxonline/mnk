@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1796401871051,
+  "updatedAt": 1796402777073,
   "pages": {
     "87": {
       "slug": "87",
@@ -35,6 +35,13 @@
       "ownerLabel": "vertaxonline",
       "path": "live-page/6285s/index.html",
       "updatedAt": 1796401870572
+    },
+    "2529m": {
+      "slug": "2529m",
+      "name": "Live Showcase — Swiss Architectural Bento",
+      "ownerLabel": "vertaxonline",
+      "path": "live-page/2529m/index.html",
+      "updatedAt": 1796402776640
     }
   }
 }
