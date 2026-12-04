@@ -97,6 +97,7 @@ import {
 import {
   applyPageTemplate,
   PAGE_TEMPLATES,
+  type PageTemplateDefinition,
   type PageTemplateId,
   type TemplateInputImage,
 } from '../lib/pageTemplates';
@@ -182,32 +183,70 @@ function renderTemplateWireframe(templateId: PageTemplateId) {
           </div>
         </div>
       );
-    case 'swipe-strip':
-      return (
-        <div className="flex h-12 w-14 shrink-0 items-center gap-1 overflow-hidden rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
-          <div className="h-8 w-5 shrink-0 rounded-xs bg-blue-500/80" />
-          <div className="h-8 w-5 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
-          <div className="h-8 w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
-        </div>
-      );
-    case 'product-grid-2':
-      return (
-        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
-          <div className="rounded-xs bg-blue-500/75" />
-          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
-          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
-          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
-        </div>
-      );
-    case 'hero-grid-4':
+    case 'bento-showcase':
       return (
         <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
-          <div className="h-3.5 w-full rounded-xs bg-blue-500/80" />
+          <div className="grid h-6 grid-cols-12 gap-0.5">
+            <div className="col-span-7 rounded-xs bg-blue-500/80" />
+            <div className="col-span-5 flex flex-col gap-0.5">
+              <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+              <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            </div>
+          </div>
+          <div className="flex flex-1 gap-0.5 overflow-hidden">
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-4 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
+          </div>
+        </div>
+      );
+    case 'editorial-lookbook':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-0.5 rounded-md border border-slate-200 bg-stone-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="grid h-5 grid-cols-2 gap-0.5">
+            <div className="rounded-xs border border-white bg-blue-500/80 shadow-2xs" />
+            <div className="rounded-xs border border-white bg-slate-300 dark:border-slate-700 dark:bg-slate-600" />
+          </div>
+          <div className="h-2.5 w-full rounded-xs bg-slate-800/80 dark:bg-slate-500" />
+          <div className="flex flex-1 gap-0.5 overflow-hidden">
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'storefront-catalog':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-0.5 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-3 w-full rounded-xs bg-blue-500/80" />
+          <div className="grid grid-cols-4 gap-0.5 px-0.5">
+            <div className="aspect-square rounded-full bg-slate-400 dark:bg-slate-500" />
+            <div className="aspect-square rounded-full bg-slate-400 dark:bg-slate-500" />
+            <div className="aspect-square rounded-full bg-slate-400 dark:bg-slate-500" />
+            <div className="aspect-square rounded-full bg-slate-400 dark:bg-slate-500" />
+          </div>
           <div className="grid flex-1 grid-cols-2 gap-0.5">
             <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
             <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
-            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
-            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'magazine-spread':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-4 w-full -rotate-1 rounded-xs border border-white bg-blue-500/80 shadow-2xs" />
+          <div className="grid w-full flex-1 grid-cols-2 gap-1">
+            <div className="-rotate-3 rounded-xs border border-white bg-slate-300 dark:border-slate-600 dark:bg-slate-600" />
+            <div className="rotate-3 rounded-xs border border-white bg-slate-300 dark:border-slate-600 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'dark-luxury-drop':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-700 bg-slate-950 p-1">
+          <div className="h-4 w-full rounded-xs bg-indigo-500/85" />
+          <div className="grid flex-1 grid-cols-2 gap-1">
+            <div className="rounded-xs bg-slate-800 ring-1 ring-slate-700" />
+            <div className="rounded-xs bg-slate-800 ring-1 ring-slate-700" />
           </div>
         </div>
       );
@@ -225,6 +264,149 @@ function renderTemplateWireframe(templateId: PageTemplateId) {
             <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
             <div className="w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
           </div>
+        </div>
+      );
+    case 'circle-stories-grid':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="grid grid-cols-4 gap-0.5">
+            <div className="aspect-square rounded-full bg-blue-500/80" />
+            <div className="aspect-square rounded-full bg-slate-300 dark:bg-slate-600" />
+            <div className="aspect-square rounded-full bg-slate-300 dark:bg-slate-600" />
+            <div className="aspect-square rounded-full bg-slate-300 dark:bg-slate-600" />
+          </div>
+          <div className="grid flex-1 grid-cols-2 gap-0.5">
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'triple-showcase':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-3.5 w-full rounded-xs bg-blue-500/80" />
+          <div className="grid flex-1 grid-cols-3 gap-0.5">
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-xs bg-slate-200 dark:bg-slate-700" />
+            <div className="rounded-xs bg-slate-200 dark:bg-slate-700" />
+            <div className="rounded-xs bg-slate-200 dark:bg-slate-700" />
+          </div>
+        </div>
+      );
+    case 'diagonal-stagger':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex flex-col gap-0.5">
+            <div className="h-5 rounded-xs bg-blue-500/80" />
+            <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+          <div className="flex flex-col gap-0.5 pt-1.5">
+            <div className="h-4 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'swipe-strip':
+      return (
+        <div className="flex h-12 w-14 shrink-0 items-center gap-1 overflow-hidden rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="h-8 w-5 shrink-0 rounded-xs bg-blue-500/80" />
+          <div className="h-8 w-5 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="h-8 w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
+        </div>
+      );
+    case 'product-grid-2':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
+          <div className="rounded-xs bg-blue-500/75" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    // ================= HALF / SECTION TEMPLATES =================
+    case 'half-hero-banner':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col justify-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-5 w-full rounded-xs bg-blue-500/85" />
+          <div className="h-1.5 w-8 rounded-xs bg-slate-300 dark:bg-slate-700" />
+        </div>
+      );
+    case 'half-bento-1plus2':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-12 gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="col-span-7 rounded-xs bg-blue-500/80" />
+          <div className="col-span-5 flex flex-col gap-1">
+            <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'half-bento-2plus1':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-12 gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="col-span-5 flex flex-col gap-1">
+            <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+          <div className="col-span-7 rounded-xs bg-blue-500/80" />
+        </div>
+      );
+    case 'half-3col-row':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-3 items-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-6 rounded-xs bg-blue-500/80" />
+          <div className="h-6 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="h-6 rounded-xs bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-4col-circles':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-4 items-center gap-0.5 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="aspect-square rounded-full bg-blue-500/80" />
+          <div className="aspect-square rounded-full bg-slate-300 dark:bg-slate-600" />
+          <div className="aspect-square rounded-full bg-slate-300 dark:bg-slate-600" />
+          <div className="aspect-square rounded-full bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-2col-pair':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 items-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-8 rounded-xs bg-blue-500/80" />
+          <div className="h-8 rounded-xs bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-swipe-row':
+      return (
+        <div className="flex h-12 w-14 shrink-0 items-center gap-1 overflow-hidden rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-6 w-5 shrink-0 rounded-xs bg-blue-500/80" />
+          <div className="h-6 w-5 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="h-6 w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
+        </div>
+      );
+    case 'half-overlap-collage':
+      return (
+        <div className="relative flex h-12 w-14 shrink-0 items-center rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-8 w-8 rounded-xs bg-blue-500/80" />
+          <div className="absolute right-1.5 bottom-1.5 h-5 w-6 rounded-xs border-2 border-white bg-slate-400 shadow-xs dark:border-slate-900 dark:bg-slate-500" />
+        </div>
+      );
+    case 'half-framed-trio':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-3 items-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-6 -rotate-3 rounded-xs border border-white bg-blue-500/80 shadow-2xs" />
+          <div className="h-7 rounded-xs border border-white bg-slate-300 shadow-2xs dark:bg-slate-600" />
+          <div className="h-6 rotate-3 rounded-xs border border-white bg-slate-300 shadow-2xs dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-4grid-quad':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="rounded-xs bg-blue-500/80" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
         </div>
       );
     default:
@@ -675,9 +857,11 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
 
   // Templates modal state
   const [showTemplatesModal, setShowTemplatesModal] = useState<boolean>(false);
+  const [templateCategoryFilter, setTemplateCategoryFilter] = useState<'all' | 'full' | 'half'>('all');
   const [selectedTemplateId, setSelectedTemplateId] = useState<PageTemplateId>('hero-swipe');
   const [templateImageIds, setTemplateImageIds] = useState<string[]>([]);
   const [templateApplyMode, setTemplateApplyMode] = useState<'replace' | 'append'>('replace');
+  const [templateTargetScope, setTemplateTargetScope] = useState<'both' | 'active'>('both');
   const [templateSearch, setTemplateSearch] = useState<string>('');
   const [templateFolder, setTemplateFolder] = useState<string>('all');
 
@@ -1177,7 +1361,28 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
     }
     const setter = targetMode === 'desktop' ? setDesktopBlocks : setMobileBlocks;
     setter((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, naturalWidth: w, naturalHeight: h } : item))
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const wasUnmeasured =
+          item.naturalWidth <= 0 || (item.naturalWidth === 1000 && item.naturalHeight === 1000);
+        const shouldRecomputePreset =
+          wasUnmeasured &&
+          item.cropPreset !== 'original' &&
+          item.cropPreset !== 'free' &&
+          w > 0 &&
+          h > 0;
+        return {
+          ...item,
+          naturalWidth: w,
+          naturalHeight: h,
+          ...(shouldRecomputePreset
+            ? {
+                crop: computeCenteredCropForPreset(item.cropPreset, w, h, item.rotation),
+                fitMode: 'cover' as const,
+              }
+            : {}),
+        };
+      })
     );
   };
 
@@ -1286,9 +1491,31 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
     });
   };
 
+  const selectedTemplateDef = useMemo<PageTemplateDefinition>(
+    () => PAGE_TEMPLATES.find((t) => t.id === selectedTemplateId) ?? PAGE_TEMPLATES[0],
+    [selectedTemplateId]
+  );
+
+  const visibleTemplates = useMemo(
+    () =>
+      PAGE_TEMPLATES.filter((tpl) =>
+        templateCategoryFilter === 'all' ? true : tpl.category === templateCategoryFilter
+      ),
+    [templateCategoryFilter]
+  );
+
+  const handleSelectTemplateCard = (tpl: PageTemplateDefinition) => {
+    setSelectedTemplateId(tpl.id);
+    if (tpl.category === 'half') {
+      setTemplateApplyMode(activeBlocks.length > 0 ? 'append' : 'replace');
+    } else {
+      setTemplateApplyMode('replace');
+    }
+  };
+
   const openTemplatesModal = () => {
     const usedUrls = new Set<string>();
-    for (const b of mobileBlocks) {
+    for (const b of activeBlocks) {
       if (b.blockType === 'carousel') {
         for (const s of b.carouselSlides ?? []) usedUrls.add(s.srcUrl);
       } else {
@@ -1300,12 +1527,37 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
       setTemplateImageIds(matchingCatalog);
     } else {
       const defaults = (filteredCatalog.length > 0 ? filteredCatalog : catalogImages)
-        .slice(0, 8)
+        .slice(0, selectedTemplateDef.recommendedImages)
         .map((c) => c.id);
       setTemplateImageIds(defaults);
     }
+    if (selectedTemplateDef.category === 'half' && activeBlocks.length > 0) {
+      setTemplateApplyMode('append');
+    }
     setTemplateFolder(folderFilter);
     setShowTemplatesModal(true);
+  };
+
+  const appendBlocksBelowExisting = (
+    existing: MobileImageBlock[],
+    incoming: MobileImageBlock[],
+    cfg: MobilePageConfig
+  ): MobileImageBlock[] => {
+    if (existing.length === 0) return incoming;
+    if (incoming.length === 0) return existing;
+    const maxZ = existing.reduce((m, b) => Math.max(m, b.zIndex), 0);
+    const lowestBottom = existing.reduce(
+      (max, b) => Math.max(max, b.yPx + estimateBlockHeightPx(b, cfg.deviceWidth)),
+      0
+    );
+    const minNewY = Math.min(...incoming.map((b) => b.yPx));
+    const yShift = Math.max(0, Math.round(lowestBottom + cfg.blockGap - minNewY));
+    const shifted = incoming.map((b, idx) => ({
+      ...b,
+      yPx: b.yPx + yShift,
+      zIndex: maxZ + idx + 1,
+    }));
+    return [...existing, ...shifted];
   };
 
   const handleApplySelectedTemplate = () => {
@@ -1332,30 +1584,54 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
       desktopConfig
     );
 
-    let nextMobile = generated.mobileBlocks;
-    if (templateApplyMode === 'append' && mobileBlocks.length > 0) {
-      const maxZ = mobileBlocks.reduce((m, b) => Math.max(m, b.zIndex), 0);
-      const lowestBottom = mobileBlocks.reduce(
-        (max, b) => Math.max(max, b.yPx + estimateBlockHeightPx(b, mobileConfig.deviceWidth)),
-        0
-      );
-      const minNewY = Math.min(...generated.mobileBlocks.map((b) => b.yPx));
-      const yShift = Math.max(0, Math.round(lowestBottom + mobileConfig.blockGap - minNewY));
-      const shifted = generated.mobileBlocks.map((b, idx) => ({
-        ...b,
-        yPx: b.yPx + yShift,
-        zIndex: maxZ + idx + 1,
-      }));
-      nextMobile = [...mobileBlocks, ...shifted];
+    const isAppend = templateApplyMode === 'append';
+    setCleanPreview(false);
+
+    if (templateTargetScope === 'active') {
+      if (viewportMode === 'mobile') {
+        const nextMobile = isAppend
+          ? appendBlocksBelowExisting(mobileBlocks, generated.mobileBlocks, mobileConfig)
+          : generated.mobileBlocks;
+        setMobileBlocks(nextMobile);
+        if (!isAppend && generated.recommendedPageBg) {
+          setMobileConfig((prev) => ({ ...prev, pageBg: generated.recommendedPageBg! }));
+        }
+        setSelectedMobileId(generated.mobileBlocks[0]?.id ?? nextMobile[0]?.id ?? null);
+        if (desktopAutoSync) {
+          const syncedDesk = buildAutoDesktopFromMobile(nextMobile, desktopConfig);
+          setDesktopBlocks(syncedDesk);
+          setSelectedDesktopId(syncedDesk[0]?.id ?? null);
+        }
+      } else {
+        const nextDesktop = isAppend
+          ? appendBlocksBelowExisting(desktopBlocks, generated.desktopBlocks, desktopConfig)
+          : generated.desktopBlocks;
+        setDesktopAutoSync(false);
+        setDesktopBlocks(nextDesktop);
+        if (!isAppend && generated.recommendedPageBg) {
+          setDesktopConfig((prev) => ({ ...prev, pageBg: generated.recommendedPageBg! }));
+        }
+        setSelectedDesktopId(generated.desktopBlocks[0]?.id ?? nextDesktop[0]?.id ?? null);
+      }
+    } else {
+      const nextMobile = isAppend
+        ? appendBlocksBelowExisting(mobileBlocks, generated.mobileBlocks, mobileConfig)
+        : generated.mobileBlocks;
+      const nextDesktop = isAppend
+        ? appendBlocksBelowExisting(desktopBlocks, generated.desktopBlocks, desktopConfig)
+        : generated.desktopBlocks;
+
+      setDesktopAutoSync(false);
+      setMobileBlocks(nextMobile);
+      setDesktopBlocks(nextDesktop);
+      if (!isAppend && generated.recommendedPageBg) {
+        setMobileConfig((prev) => ({ ...prev, pageBg: generated.recommendedPageBg! }));
+        setDesktopConfig((prev) => ({ ...prev, pageBg: generated.recommendedPageBg! }));
+      }
+      setSelectedMobileId(generated.mobileBlocks[0]?.id ?? nextMobile[0]?.id ?? null);
+      setSelectedDesktopId(generated.desktopBlocks[0]?.id ?? nextDesktop[0]?.id ?? null);
     }
 
-    setCleanPreview(false);
-    setDesktopAutoSync(true);
-    setMobileBlocks(nextMobile);
-    const nextDesktop = buildAutoDesktopFromMobile(nextMobile, desktopConfig);
-    setDesktopBlocks(nextDesktop);
-    setSelectedMobileId(generated.mobileBlocks[0]?.id ?? nextMobile[0]?.id ?? null);
-    setSelectedDesktopId(nextDesktop[0]?.id ?? null);
     setEditingSource('stage');
     setShowTemplatesModal(false);
   };
@@ -4165,11 +4441,11 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
             <button
               type="button"
               onClick={openTemplatesModal}
-              title="Apply a ready-made page layout template with left-right swipe strips or grids"
-              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-blue-50/70 px-2 py-1 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800/70 dark:bg-blue-950/40 dark:text-blue-300"
+              title="Full page templates and modular half sections for fast page building"
+              className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-blue-200 bg-blue-50/70 px-2 py-1 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800/70 dark:bg-blue-950/40 dark:text-blue-300"
             >
               <Sparkles className="h-3 w-3 shrink-0" />
-              <span>Templates</span>
+              <span>Templates &amp; Half</span>
             </button>
           </div>
 
@@ -4965,26 +5241,26 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
           </div>
         </div>
       )}
-      {/* TEMPLATES MODAL (Apply ready-made Mobile + Auto-Desktop Layouts + Left-Right Swipe Strips) */}
+      {/* TEMPLATES & HALF-SECTIONS MODAL (Bespoke Mobile + Desktop Layouts) */}
       {showTemplatesModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4"
           onClick={() => setShowTemplatesModal(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex h-[88vh] max-h-[760px] w-full max-w-5xl flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            className="flex h-[90vh] max-h-[820px] w-full max-w-6xl flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
           >
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
               <div>
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-blue-600" />
                   <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Page Templates (Mobile + Auto-Responsive Desktop)
+                    Pro Templates &amp; Modular Half Sections
                   </h3>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Left me layout preview dekhein aur right me images chunein — Mobile + Desktop dono automatic ban jayenge.
+                  Full Page layouts se pura page ek click me banayein, ya Half Sections se existing page me kahin bhi modular blocks jodein.
                 </p>
               </div>
               <button
@@ -4998,54 +5274,92 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
             </div>
 
             <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden md:grid-cols-12">
-              {/* Left: Template Cards with Visual Wireframes */}
-              <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pr-1 md:col-span-5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  1. Choose Layout
+              {/* Left: Category Filter Tabs + Template Cards with Visual Wireframes */}
+              <div className="flex min-h-0 flex-col gap-2.5 overflow-hidden md:col-span-5">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    1. Choose Layout ({visibleTemplates.length})
+                  </div>
+                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                    {(
+                      [
+                        { id: 'all', label: `All (${PAGE_TEMPLATES.length})` },
+                        {
+                          id: 'full',
+                          label: `Full (${PAGE_TEMPLATES.filter((t) => t.category === 'full').length})`,
+                        },
+                        {
+                          id: 'half',
+                          label: `Half (${PAGE_TEMPLATES.filter((t) => t.category === 'half').length})`,
+                        },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setTemplateCategoryFilter(tab.id)}
+                        className={`whitespace-nowrap rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                          templateCategoryFilter === tab.id
+                            ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                {PAGE_TEMPLATES.map((tpl) => {
-                  const active = selectedTemplateId === tpl.id;
-                  return (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => setSelectedTemplateId(tpl.id)}
-                      className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
-                        active
-                          ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600 dark:border-blue-500 dark:bg-blue-950/30'
-                          : 'border-slate-200 bg-white hover:border-slate-400 dark:border-slate-800 dark:bg-slate-950'
-                      }`}
-                    >
-                      {renderTemplateWireframe(tpl.id)}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                            {tpl.name}
-                          </span>
-                          <span
-                            className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold ${
-                              active
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                            }`}
-                          >
-                            {tpl.badge}
-                          </span>
+
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+                  {visibleTemplates.map((tpl) => {
+                    const active = selectedTemplateId === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => handleSelectTemplateCard(tpl)}
+                        className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
+                          active
+                            ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600 dark:border-blue-500 dark:bg-blue-950/30'
+                            : 'border-slate-200 bg-white hover:border-slate-400 dark:border-slate-800 dark:bg-slate-950'
+                        }`}
+                      >
+                        {renderTemplateWireframe(tpl.id)}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {tpl.name}
+                            </span>
+                            <span
+                              className={`shrink-0 text-[10px] font-semibold ${
+                                active
+                                  ? 'text-blue-600 dark:text-blue-400'
+                                  : tpl.category === 'half'
+                                    ? 'text-violet-600 dark:text-violet-400'
+                                    : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              {tpl.badge}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                            {tpl.subtitle}
+                          </p>
+                          <div className="mt-1.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                            {tpl.category === 'half' ? 'Half Section' : 'Full Page'} · Best {tpl.recommendedImages} imgs · Min {tpl.minImages}
+                          </div>
                         </div>
-                        <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                          {tpl.subtitle}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* Right: Image Multi-Picker (Proper Scrollable Wrapper so Cards Stay Square) */}
+              {/* Right: Image Multi-Picker */}
               <div className="flex min-h-0 flex-col gap-2.5 overflow-hidden md:col-span-7">
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    2. Pick Images ({templateImageIds.length} selected)
+                    2. Pick Images ({templateImageIds.length} selected · Best {selectedTemplateDef.recommendedImages})
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -5063,16 +5377,39 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                           }
                           return true;
                         });
+                        setTemplateImageIds(
+                          visible.slice(0, selectedTemplateDef.recommendedImages).map((v) => v.id)
+                        );
+                      }}
+                      className="whitespace-nowrap rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
+                    >
+                      Pick {selectedTemplateDef.recommendedImages} Best
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const q = templateSearch.trim().toLowerCase();
+                        const visible = catalogImages.filter((item) => {
+                          if (templateFolder !== 'all' && item.folder !== templateFolder) return false;
+                          if (
+                            q &&
+                            !item.name.toLowerCase().includes(q) &&
+                            !item.folder.toLowerCase().includes(q)
+                          ) {
+                            return false;
+                          }
+                          return true;
+                        });
                         setTemplateImageIds(visible.slice(0, 16).map((v) => v.id));
                       }}
-                      className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      className="whitespace-nowrap rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       Select Visible
                     </button>
                     <button
                       type="button"
                       onClick={() => setTemplateImageIds([])}
-                      className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      className="whitespace-nowrap rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                     >
                       Clear
                     </button>
@@ -5169,29 +5506,56 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setTemplateApplyMode('replace')}
-                  className={`rounded-md px-3 py-1 text-xs font-medium ${
-                    templateApplyMode === 'replace'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  Replace Page
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTemplateApplyMode('append')}
-                  className={`rounded-md px-3 py-1 text-xs font-medium ${
-                    templateApplyMode === 'append'
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  Add Below Existing
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setTemplateApplyMode('replace')}
+                    className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium ${
+                      templateApplyMode === 'replace'
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Replace Page
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTemplateApplyMode('append')}
+                    className={`whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium ${
+                      templateApplyMode === 'append'
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Add Below Existing
+                  </button>
+                </div>
+
+                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setTemplateTargetScope('both')}
+                    className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${
+                      templateTargetScope === 'both'
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Mob + Desk
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTemplateTargetScope('active')}
+                    className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium ${
+                      templateTargetScope === 'active'
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Only {viewportMode === 'desktop' ? 'Desktop' : 'Mobile'}
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center gap-2">
@@ -5206,10 +5570,12 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                   type="button"
                   disabled={templateImageIds.length === 0}
                   onClick={handleApplySelectedTemplate}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-45"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-45"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  Apply Template ({templateImageIds.length})
+                  {templateApplyMode === 'append'
+                    ? `Add Section (${templateImageIds.length})`
+                    : `Apply ${selectedTemplateDef.category === 'half' ? 'Section' : 'Page'} (${templateImageIds.length})`}
                 </button>
               </div>
             </div>
