@@ -90,6 +90,7 @@ import {
   type DeviceCanvasWidth,
   type MobileImageBlock,
   type MobilePageConfig,
+  type MotionPreset,
   type OutputFormat,
   type RenderedImageOutput,
   type ShadowPreset,
@@ -409,6 +410,245 @@ function renderTemplateWireframe(templateId: PageTemplateId) {
           <div className="rounded-xs bg-slate-300 dark:bg-slate-600" />
         </div>
       );
+    case 'half-center-spotlight':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-12 items-center gap-0.5 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="col-span-3 h-6 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="col-span-6 h-8 rounded-xs border border-white bg-blue-500/85 shadow-2xs" />
+          <div className="col-span-3 h-6 rounded-xs bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-split-showcase':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="mb-1.5 rounded-xs border border-white bg-blue-500/80 shadow-2xs" />
+          <div className="mt-1.5 flex flex-col gap-0.5 rounded-xs border border-white bg-slate-300 p-0.5 shadow-2xs dark:border-slate-700 dark:bg-slate-600">
+            <div className="flex-1 rounded-2xs bg-slate-400/70 dark:bg-slate-500" />
+            <div className="h-1 w-4 rounded-2xs bg-slate-700 dark:bg-slate-300" />
+          </div>
+        </div>
+      );
+    case 'half-filmstrip-5':
+      return (
+        <div className="flex h-12 w-14 shrink-0 items-center gap-0.5 rounded-md border border-slate-800 bg-slate-950 p-1">
+          <div className="h-5 flex-1 rounded-2xs bg-blue-500/85" />
+          <div className="h-5 flex-1 rounded-2xs bg-slate-700" />
+          <div className="h-5 flex-1 rounded-2xs bg-slate-700" />
+          <div className="h-5 flex-1 rounded-2xs bg-slate-700" />
+          <div className="h-5 flex-1 rounded-2xs bg-slate-700" />
+        </div>
+      );
+    case 'half-circle-plus-banner':
+      return (
+        <div className="relative flex h-12 w-14 shrink-0 flex-col rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-6 w-full rounded-xs bg-blue-500/80" />
+          <div className="-mt-2 flex justify-center gap-1 px-1">
+            <div className="h-3.5 w-3.5 rounded-full border border-white bg-slate-400 shadow-2xs dark:bg-slate-500" />
+            <div className="h-3.5 w-3.5 rounded-full border border-white bg-slate-400 shadow-2xs dark:bg-slate-500" />
+            <div className="h-3.5 w-3.5 rounded-full border border-white bg-slate-400 shadow-2xs dark:bg-slate-500" />
+          </div>
+        </div>
+      );
+    case 'half-staircase-3':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-3 gap-0.5 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-5 self-start rounded-xs bg-blue-500/80" />
+          <div className="h-5 self-center rounded-xs bg-slate-400 dark:bg-slate-500" />
+          <div className="h-5 self-end rounded-xs bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-arched-trio':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-3 items-center gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="mt-1 h-7 rounded-full border border-white bg-slate-300 dark:bg-slate-600" />
+          <div className="h-8 rounded-full border border-white bg-blue-500/85" />
+          <div className="mt-1 h-7 rounded-full border border-white bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-mosaic-1plus4':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="rounded-xs bg-blue-500/80" />
+          <div className="grid grid-cols-2 gap-0.5">
+            <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+            <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'half-dark-banner-swipe':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-700 bg-slate-950 p-1">
+          <div className="h-4 w-full rounded-xs bg-indigo-500/85" />
+          <div className="flex flex-1 gap-0.5 overflow-hidden">
+            <div className="w-4 shrink-0 rounded-xs bg-slate-800 ring-1 ring-slate-700" />
+            <div className="w-4 shrink-0 rounded-xs bg-slate-800 ring-1 ring-slate-700" />
+            <div className="w-3 shrink-0 rounded-xs bg-slate-800/70" />
+          </div>
+        </div>
+      );
+    case 'half-scrapbook-stack':
+      return (
+        <div className="relative flex h-12 w-14 shrink-0 items-center rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-8 w-6 -rotate-6 rounded-xs border border-white bg-blue-500/85 shadow-xs" />
+          <div className="absolute top-1.5 right-1.5 h-4.5 w-5 rotate-6 rounded-xs border border-white bg-slate-300 shadow-xs dark:bg-slate-600" />
+          <div className="absolute right-2.5 bottom-1.5 h-4 w-5 -rotate-3 rounded-xs border border-white bg-slate-400 shadow-xs dark:bg-slate-500" />
+        </div>
+      );
+    case 'half-panoramic-strip':
+      return (
+        <div className="flex h-12 w-14 shrink-0 items-center gap-1 overflow-hidden rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-5 w-8 shrink-0 rounded-xs bg-blue-500/85" />
+          <div className="h-5 w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-product-cards-2':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="flex flex-col gap-0.5 rounded-xs border border-white bg-white p-0.5 shadow-2xs dark:border-slate-700 dark:bg-slate-800">
+            <div className="flex-1 rounded-2xs bg-blue-500/80" />
+            <div className="h-1 w-full rounded-2xs bg-slate-700 dark:bg-slate-300" />
+          </div>
+          <div className="flex flex-col gap-0.5 rounded-xs border border-white bg-white p-0.5 shadow-2xs dark:border-slate-700 dark:bg-slate-800">
+            <div className="flex-1 rounded-2xs bg-slate-300 dark:bg-slate-600" />
+            <div className="h-1 w-full rounded-2xs bg-slate-700 dark:bg-slate-300" />
+          </div>
+        </div>
+      );
+    case 'half-6pack-mini':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-3 grid-rows-2 gap-0.5 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="rounded-2xs bg-blue-500/80" />
+          <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+          <div className="rounded-2xs bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-diamond-cascade':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-2 gap-1 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="flex flex-col gap-0.5">
+            <div className="h-5 rounded-xs bg-blue-500/80" />
+            <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+          <div className="flex flex-col gap-0.5 pt-1.5">
+            <div className="h-3.5 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="flex-1 rounded-xs bg-slate-400 dark:bg-slate-500" />
+          </div>
+        </div>
+      );
+    case 'half-duo-overlap-reverse':
+      return (
+        <div className="relative flex h-12 w-14 shrink-0 items-center justify-end rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="h-6 w-9 rounded-xs bg-blue-500/80" />
+          <div className="absolute top-1.5 left-1.5 h-4 w-4 rounded-xs border border-white bg-slate-400 shadow-xs dark:bg-slate-500" />
+          <div className="absolute right-2 bottom-1.5 h-3.5 w-4 rounded-xs border border-white bg-slate-300 shadow-xs dark:bg-slate-600" />
+        </div>
+      );
+    // ================= MOTION FULL & HALF TEMPLATES =================
+    case 'motion-kinetic-runway':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 overflow-hidden rounded-md border border-blue-300 bg-slate-50 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="gitcdn-anim-shimmer-sweep h-4 w-full overflow-hidden rounded-xs bg-blue-600/85" />
+          <div className="flex flex-1 gap-1 overflow-hidden">
+            <div className="gitcdn-anim-float-y w-4 shrink-0 rounded-xs bg-blue-400/70" />
+            <div className="w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="w-3 shrink-0 rounded-xs bg-slate-200 dark:bg-slate-700" />
+          </div>
+        </div>
+      );
+    case 'motion-floating-editorial':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 overflow-hidden rounded-md border border-blue-300 bg-stone-50 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="gitcdn-anim-shimmer-sweep h-4 w-full overflow-hidden rounded-xs border border-white bg-blue-500/80" />
+          <div className="grid flex-1 grid-cols-3 gap-0.5">
+            <div className="gitcdn-anim-tilt-sway rounded-xs border border-white bg-slate-300 dark:bg-slate-600" />
+            <div className="gitcdn-anim-float-y rounded-xs border border-white bg-blue-500/75" />
+            <div className="gitcdn-anim-tilt-sway rounded-xs border border-white bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
+    case 'motion-dark-cyber-drop':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 overflow-hidden rounded-md border border-indigo-500/60 bg-slate-950 p-1">
+          <div className="gitcdn-anim-pulse-glow h-4 w-full rounded-xs bg-indigo-500/90" />
+          <div className="grid flex-1 grid-cols-2 gap-1">
+            <div className="rounded-xs bg-slate-800 ring-1 ring-indigo-500/40" />
+            <div className="rounded-xs bg-slate-800 ring-1 ring-indigo-500/40" />
+          </div>
+        </div>
+      );
+    case 'motion-story-orbit':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 overflow-hidden rounded-md border border-blue-300 bg-slate-50 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="grid grid-cols-4 gap-0.5">
+            <div className="gitcdn-anim-float-y aspect-square rounded-full bg-blue-500/85" />
+            <div className="aspect-square rounded-full bg-slate-300 dark:bg-slate-600" />
+            <div className="gitcdn-anim-float-y aspect-square rounded-full bg-blue-400/75" />
+            <div className="aspect-square rounded-full bg-slate-300 dark:bg-slate-600" />
+          </div>
+          <div className="gitcdn-anim-shimmer-sweep h-5 w-full overflow-hidden rounded-xs bg-slate-800/80 dark:bg-slate-600" />
+        </div>
+      );
+    case 'motion-glass-lookbook':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col gap-1 overflow-hidden rounded-md border border-blue-300 bg-slate-50 p-1 dark:border-blue-800 dark:bg-slate-900">
+          <div className="grid h-6 grid-cols-12 gap-0.5">
+            <div className="gitcdn-anim-pulse-glow col-span-7 rounded-xs border border-white bg-blue-500/85" />
+            <div className="col-span-5 flex flex-col gap-0.5">
+              <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+              <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            </div>
+          </div>
+          <div className="h-2.5 w-full rounded-xs bg-slate-300 dark:bg-slate-700" />
+        </div>
+      );
+    case 'half-motion-marquee':
+      return (
+        <div className="flex h-12 w-14 shrink-0 items-center gap-1 overflow-hidden rounded-md border border-dashed border-blue-400 bg-blue-50/60 p-1 dark:border-blue-700 dark:bg-slate-900">
+          <div className="gitcdn-anim-float-y h-6 w-4 shrink-0 rounded-xs bg-blue-500/85" />
+          <div className="h-6 w-4 shrink-0 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          <div className="gitcdn-anim-float-y h-6 w-4 shrink-0 rounded-xs bg-blue-400/75" />
+        </div>
+      );
+    case 'half-motion-kenburns-hero':
+      return (
+        <div className="flex h-12 w-14 shrink-0 flex-col justify-center gap-1 overflow-hidden rounded-md border border-dashed border-blue-400 bg-blue-50/60 p-1 dark:border-blue-700 dark:bg-slate-900">
+          <div className="gitcdn-anim-shimmer-sweep h-6 w-full overflow-hidden rounded-xs bg-blue-600/85" />
+        </div>
+      );
+    case 'half-motion-floating-trio':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-3 items-center gap-1 overflow-hidden rounded-md border border-dashed border-blue-400 bg-blue-50/60 p-1 dark:border-blue-700 dark:bg-slate-900">
+          <div className="gitcdn-anim-tilt-sway h-6 rounded-xs border border-white bg-slate-300 dark:bg-slate-600" />
+          <div className="gitcdn-anim-float-y h-7 rounded-xs border border-white bg-blue-500/85" />
+          <div className="gitcdn-anim-tilt-sway h-6 rounded-xs border border-white bg-slate-300 dark:bg-slate-600" />
+        </div>
+      );
+    case 'half-motion-orbit-banner':
+      return (
+        <div className="relative flex h-12 w-14 shrink-0 flex-col overflow-hidden rounded-md border border-dashed border-blue-400 bg-blue-50/60 p-1 dark:border-blue-700 dark:bg-slate-900">
+          <div className="gitcdn-anim-shimmer-sweep h-6 w-full overflow-hidden rounded-xs bg-blue-500/85" />
+          <div className="-mt-2 flex justify-center gap-1 px-1">
+            <div className="gitcdn-anim-float-y h-3.5 w-3.5 rounded-full border border-white bg-blue-400 shadow-2xs" />
+            <div className="h-3.5 w-3.5 rounded-full border border-white bg-slate-400 shadow-2xs" />
+            <div className="gitcdn-anim-float-y h-3.5 w-3.5 rounded-full border border-white bg-blue-400 shadow-2xs" />
+          </div>
+        </div>
+      );
+    case 'half-motion-reveal-bento':
+      return (
+        <div className="grid h-12 w-14 shrink-0 grid-cols-12 gap-1 overflow-hidden rounded-md border border-dashed border-blue-400 bg-blue-50/60 p-1 dark:border-blue-700 dark:bg-slate-900">
+          <div className="gitcdn-anim-shimmer-sweep col-span-7 overflow-hidden rounded-xs bg-blue-500/85" />
+          <div className="col-span-5 flex flex-col gap-1">
+            <div className="gitcdn-anim-float-y flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+            <div className="flex-1 rounded-xs bg-slate-300 dark:bg-slate-600" />
+          </div>
+        </div>
+      );
     default:
       return (
         <div className="flex h-12 w-14 shrink-0 flex-col gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-900">
@@ -419,6 +659,27 @@ function renderTemplateWireframe(templateId: PageTemplateId) {
           </div>
         </div>
       );
+  }
+}
+
+function getBlockMotionClass(preset?: MotionPreset): string {
+  switch (preset) {
+    case 'fade-up':
+      return 'gitcdn-anim-fade-up';
+    case 'float-y':
+      return 'gitcdn-anim-float-y';
+    case 'ken-burns':
+      return 'gitcdn-anim-ken-burns';
+    case 'pulse-glow':
+      return 'gitcdn-anim-pulse-glow';
+    case 'shimmer-sweep':
+      return 'gitcdn-anim-shimmer-sweep';
+    case 'hover-lift':
+      return 'gitcdn-anim-hover-lift';
+    case 'tilt-sway':
+      return 'gitcdn-anim-tilt-sway';
+    default:
+      return '';
   }
 }
 
@@ -580,44 +841,46 @@ const RenderedBlockImage: React.FC<{
       }}
       className="relative w-full overflow-hidden"
     >
-      <div
-        style={{
-          position: 'absolute',
-          width: `${(100 / Math.max(1, block.crop.width)) * 100}%`,
-          height: `${(100 / Math.max(1, block.crop.height)) * 100}%`,
-          left: `${-(block.crop.x / Math.max(1, block.crop.width)) * 100}%`,
-          top: `${-(block.crop.y / Math.max(1, block.crop.height)) * 100}%`,
-        }}
-      >
-        <img
-          src={block.srcUrl}
-          alt={block.sourceName}
-          referrerPolicy="no-referrer"
-          draggable={false}
-          onLoad={(e) => {
-            const w = e.currentTarget.naturalWidth;
-            const h = e.currentTarget.naturalHeight;
-            if (w > 0 && h > 0 && (block.naturalWidth !== w || block.naturalHeight !== h)) {
-              onMeasured?.(w, h);
-            }
-          }}
-          onError={(e) => {
-            if (block.fallbackUrl && e.currentTarget.src !== block.fallbackUrl) {
-              e.currentTarget.src = block.fallbackUrl;
-            }
-          }}
+      <div className="gitcdn-kb-inner relative h-full w-full">
+        <div
           style={{
             position: 'absolute',
-            left: '50%',
-            top: '50%',
-            maxWidth: 'none',
-            width: `${(natW / rotW) * 100}%`,
-            height: `${(natH / rotH) * 100}%`,
-            transform: `translate(-50%, -50%) rotate(${block.rotation}deg) scaleX(${block.flipH ? -1 : 1}) scaleY(${block.flipV ? -1 : 1})`,
-            objectFit: block.fitMode,
-            filter: `brightness(${block.brightness}%) contrast(${block.contrast}%) saturate(${block.saturate}%)`,
+            width: `${(100 / Math.max(1, block.crop.width)) * 100}%`,
+            height: `${(100 / Math.max(1, block.crop.height)) * 100}%`,
+            left: `${-(block.crop.x / Math.max(1, block.crop.width)) * 100}%`,
+            top: `${-(block.crop.y / Math.max(1, block.crop.height)) * 100}%`,
           }}
-        />
+        >
+          <img
+            src={block.srcUrl}
+            alt={block.sourceName}
+            referrerPolicy="no-referrer"
+            draggable={false}
+            onLoad={(e) => {
+              const w = e.currentTarget.naturalWidth;
+              const h = e.currentTarget.naturalHeight;
+              if (w > 0 && h > 0 && (block.naturalWidth !== w || block.naturalHeight !== h)) {
+                onMeasured?.(w, h);
+              }
+            }}
+            onError={(e) => {
+              if (block.fallbackUrl && e.currentTarget.src !== block.fallbackUrl) {
+                e.currentTarget.src = block.fallbackUrl;
+              }
+            }}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '50%',
+              maxWidth: 'none',
+              width: `${(natW / rotW) * 100}%`,
+              height: `${(natH / rotH) * 100}%`,
+              transform: `translate(-50%, -50%) rotate(${block.rotation}deg) scaleX(${block.flipH ? -1 : 1}) scaleY(${block.flipV ? -1 : 1})`,
+              objectFit: block.fitMode,
+              filter: `brightness(${block.brightness}%) contrast(${block.contrast}%) saturate(${block.saturate}%)`,
+            }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -630,6 +893,7 @@ const RenderedCarouselBlock: React.FC<{
   cleanPreview: boolean;
 }> = ({ block, pageBg, cleanPreview }) => {
   const stripRef = useRef<HTMLDivElement | null>(null);
+  const hoveredRef = useRef<boolean>(false);
   const slides = block.carouselSlides ?? [];
   const slideWidthPct = Math.max(18, Math.min(95, block.carouselCardWidthPct ?? 46));
   const gapPx = block.carouselGapPx ?? 10;
@@ -646,6 +910,23 @@ const RenderedCarouselBlock: React.FC<{
           ? 'border border-slate-300'
           : '';
 
+  useEffect(() => {
+    if (!block.carouselAutoPlay) return;
+    let rafId = 0;
+    let dir = 1;
+    const tick = () => {
+      const el = stripRef.current;
+      if (el && !hoveredRef.current && el.scrollWidth > el.clientWidth + 4) {
+        el.scrollLeft += 0.55 * dir;
+        if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 2) dir = -1;
+        else if (el.scrollLeft <= 1) dir = 1;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [block.carouselAutoPlay, slides.length]);
+
   const scrollStrip = (dir: -1 | 1, e: React.MouseEvent | React.PointerEvent) => {
     e.stopPropagation();
     const el = stripRef.current;
@@ -655,7 +936,15 @@ const RenderedCarouselBlock: React.FC<{
   };
 
   return (
-    <div className="group/strip relative w-full">
+    <div
+      className="group/strip relative w-full"
+      onPointerEnter={() => {
+        hoveredRef.current = true;
+      }}
+      onPointerLeave={() => {
+        hoveredRef.current = false;
+      }}
+    >
       {block.showCaption && block.captionTitle && (
         <div
           className={`mb-1.5 flex items-center justify-between px-0.5 text-xs font-bold ${
@@ -665,7 +954,7 @@ const RenderedCarouselBlock: React.FC<{
           <span className="truncate">{block.captionTitle}</span>
           {!cleanPreview && (
             <span className="font-mono text-[9px] font-normal text-slate-400">
-              {slides.length} slides
+              {slides.length} slides{block.carouselAutoPlay ? ' · Auto' : ''}
             </span>
           )}
         </div>
@@ -678,7 +967,9 @@ const RenderedCarouselBlock: React.FC<{
             if (cleanPreview) e.stopPropagation();
           }}
           style={{ gap: `${gapPx}px` }}
-          className="no-scrollbar flex w-full snap-x snap-mandatory overflow-x-auto py-0.5"
+          className={`no-scrollbar flex w-full overflow-x-auto py-0.5 ${
+            block.carouselAutoPlay ? '' : 'snap-x snap-mandatory'
+          }`}
         >
           {slides.length === 0 ? (
             <div className="flex h-24 w-full items-center justify-center rounded-lg border border-dashed border-slate-300 text-[11px] text-slate-400">
@@ -693,7 +984,7 @@ const RenderedCarouselBlock: React.FC<{
                   borderRadius: `${slideRadius}px`,
                   backgroundColor: block.frameBg === 'transparent' ? '#ffffff' : block.frameBg,
                 }}
-                className={`snap-start overflow-hidden ${shadowClass}`}
+                className={`gitcdn-anim-hover-lift snap-start overflow-hidden ${shadowClass}`}
               >
                 <div
                   style={{ aspectRatio: cssAspect, borderRadius: `${slideRadius}px` }}
@@ -857,7 +1148,9 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
 
   // Templates modal state
   const [showTemplatesModal, setShowTemplatesModal] = useState<boolean>(false);
-  const [templateCategoryFilter, setTemplateCategoryFilter] = useState<'all' | 'full' | 'half'>('all');
+  const [templateCategoryFilter, setTemplateCategoryFilter] = useState<
+    'all' | 'full' | 'half' | 'motion'
+  >('all');
   const [selectedTemplateId, setSelectedTemplateId] = useState<PageTemplateId>('hero-swipe');
   const [templateImageIds, setTemplateImageIds] = useState<string[]>([]);
   const [templateApplyMode, setTemplateApplyMode] = useState<'replace' | 'append'>('replace');
@@ -1498,9 +1791,11 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
 
   const visibleTemplates = useMemo(
     () =>
-      PAGE_TEMPLATES.filter((tpl) =>
-        templateCategoryFilter === 'all' ? true : tpl.category === templateCategoryFilter
-      ),
+      PAGE_TEMPLATES.filter((tpl) => {
+        if (templateCategoryFilter === 'motion') return Boolean(tpl.hasMotion);
+        if (templateCategoryFilter === 'all') return true;
+        return tpl.category === templateCategoryFilter;
+      }),
     [templateCategoryFilter]
   );
 
@@ -2706,8 +3001,13 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                       padding: `${blk.padding}px`,
                       backgroundColor: blk.frameBg,
                       borderRadius: `${blk.borderRadius}px`,
+                      ...(blk.motionDelayMs && !isDraggingThis
+                        ? { animationDelay: `${blk.motionDelayMs}ms` }
+                        : {}),
                     }}
                     className={`overflow-hidden ${blk.blockType === 'carousel' ? '' : shadowClass} ${
+                      !isDraggingThis ? getBlockMotionClass(blk.motionPreset) : ''
+                    } ${
                       cleanPreview
                         ? ''
                         : isActive
@@ -3232,8 +3532,23 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                           }))
                         }
                         placeholder="Strip Heading (optional)"
-                        className="min-w-[130px] flex-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-950"
+                        className="min-w-[120px] flex-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-950"
                       />
+
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedBlock.carouselAutoPlay)}
+                          onChange={(e) =>
+                            updateSelectedBlock((blk) => ({
+                              ...blk,
+                              carouselAutoPlay: e.target.checked,
+                            }))
+                          }
+                          className="rounded border-slate-300 text-blue-600"
+                        />
+                        <span>Auto-Glide</span>
+                      </label>
                     </div>
 
                     <div className="space-y-1.5">
@@ -4109,6 +4424,44 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                           />
                         </div>
                       )}
+                    </div>
+
+                    <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-slate-800">
+                      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        <span>Motion Effect</span>
+                        <span className="font-mono text-slate-500">
+                          {selectedBlock.motionPreset ?? 'none'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            { id: 'none', label: 'Static' },
+                            { id: 'fade-up', label: 'Fade Up' },
+                            { id: 'float-y', label: 'Float' },
+                            { id: 'ken-burns', label: 'Ken Burns' },
+                            { id: 'shimmer-sweep', label: 'Shimmer' },
+                            { id: 'pulse-glow', label: 'Pulse' },
+                            { id: 'hover-lift', label: 'Hover Lift' },
+                            { id: 'tilt-sway', label: 'Tilt Sway' },
+                          ] as Array<{ id: MotionPreset; label: string }>
+                        ).map((mp) => (
+                          <button
+                            key={mp.id}
+                            type="button"
+                            onClick={() =>
+                              updateSelectedBlock((blk) => ({ ...blk, motionPreset: mp.id }))
+                            }
+                            className={`whitespace-nowrap rounded border px-2 py-0.5 text-[10px] font-medium ${
+                              (selectedBlock.motionPreset ?? 'none') === mp.id
+                                ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
+                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                            }`}
+                          >
+                            {mp.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -5285,6 +5638,10 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                       [
                         { id: 'all', label: `All (${PAGE_TEMPLATES.length})` },
                         {
+                          id: 'motion',
+                          label: `Motion (${PAGE_TEMPLATES.filter((t) => t.hasMotion).length})`,
+                        },
+                        {
                           id: 'full',
                           label: `Full (${PAGE_TEMPLATES.filter((t) => t.category === 'full').length})`,
                         },
@@ -5298,7 +5655,7 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setTemplateCategoryFilter(tab.id)}
-                        className={`whitespace-nowrap rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                        className={`whitespace-nowrap rounded-md px-2 py-1 text-[10px] font-semibold transition-colors ${
                           templateCategoryFilter === tab.id
                             ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
                             : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
@@ -5334,9 +5691,11 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                               className={`shrink-0 text-[10px] font-semibold ${
                                 active
                                   ? 'text-blue-600 dark:text-blue-400'
-                                  : tpl.category === 'half'
-                                    ? 'text-violet-600 dark:text-violet-400'
-                                    : 'text-slate-500 dark:text-slate-400'
+                                  : tpl.hasMotion
+                                    ? 'text-indigo-600 dark:text-indigo-400'
+                                    : tpl.category === 'half'
+                                      ? 'text-violet-600 dark:text-violet-400'
+                                      : 'text-slate-500 dark:text-slate-400'
                               }`}
                             >
                               {tpl.badge}
@@ -5346,7 +5705,8 @@ export const PageBuilderView: React.FC<PageBuilderViewProps> = ({
                             {tpl.subtitle}
                           </p>
                           <div className="mt-1.5 text-[10px] font-medium text-slate-400 dark:text-slate-500">
-                            {tpl.category === 'half' ? 'Half Section' : 'Full Page'} · Best {tpl.recommendedImages} imgs · Min {tpl.minImages}
+                            {tpl.category === 'half' ? 'Half Section' : 'Full Page'}
+                            {tpl.hasMotion ? ' · Kinetic Motion' : ''} · Best {tpl.recommendedImages} imgs · Min {tpl.minImages}
                           </div>
                         </div>
                       </button>

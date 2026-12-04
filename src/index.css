@@ -33,3 +33,125 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+@keyframes gitcdnFadeUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gitcdnFloatY {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes gitcdnKenBurns {
+  0%, 100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.08) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+@keyframes gitcdnPulseGlow {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.14);
+  }
+  50% {
+    transform: scale(1.018);
+    box-shadow: 0 14px 32px rgba(37, 99, 235, 0.28);
+  }
+}
+
+@keyframes gitcdnTiltSway {
+  0%, 100% {
+    transform: rotate(-1.4deg);
+  }
+  50% {
+    transform: rotate(1.4deg);
+  }
+}
+
+@keyframes gitcdnShimmerSweep {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  55%, 100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.gitcdn-anim-fade-up {
+  animation: gitcdnFadeUp 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gitcdn-anim-float-y {
+  animation: gitcdnFloatY 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.gitcdn-anim-pulse-glow {
+  animation: gitcdnPulseGlow 3.2s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.gitcdn-anim-tilt-sway {
+  animation: gitcdnTiltSway 4.6s ease-in-out infinite;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.gitcdn-anim-hover-lift {
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease;
+}
+.gitcdn-anim-hover-lift:hover {
+  transform: translate3d(0, -5px, 0) scale(1.016);
+}
+
+.gitcdn-anim-ken-burns .gitcdn-kb-inner {
+  animation: gitcdnKenBurns 11s ease-in-out infinite;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.gitcdn-anim-shimmer-sweep {
+  position: relative;
+}
+.gitcdn-anim-shimmer-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 8;
+  animation: gitcdnShimmerSweep 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gitcdn-anim-fade-up,
+  .gitcdn-anim-float-y,
+  .gitcdn-anim-pulse-glow,
+  .gitcdn-anim-tilt-sway,
+  .gitcdn-anim-ken-burns .gitcdn-kb-inner,
+  .gitcdn-anim-shimmer-sweep::after {
+    animation: none !important;
+  }
+}
+

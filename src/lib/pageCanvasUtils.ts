@@ -4,6 +4,15 @@ export type AlignMode = 'left' | 'center' | 'right';
 export type ShadowPreset = 'none' | 'border' | 'soft' | 'elevated';
 export type OutputFormat = 'webp' | 'png' | 'jpeg';
 export type BlockSpan = 'full' | 'half';
+export type MotionPreset =
+  | 'none'
+  | 'fade-up'
+  | 'float-y'
+  | 'ken-burns'
+  | 'pulse-glow'
+  | 'shimmer-sweep'
+  | 'hover-lift'
+  | 'tilt-sway';
 
 export interface CropRect {
   x: number; // 0..100 %
@@ -35,6 +44,9 @@ export interface MobileImageBlock {
   carouselCardWidthPct?: number; // % of container width per card (e.g. 46 on mobile, 24 on desktop)
   carouselGapPx?: number;
   carouselAspectRatio?: CarouselAspect;
+  carouselAutoPlay?: boolean;
+  motionPreset?: MotionPreset;
+  motionDelayMs?: number;
   sourceName: string;
   sourceFolder: string;
   sourceProvider: 'github' | 'imgbb' | 'imagekit' | 'cloudinary' | 'local';
@@ -908,6 +920,74 @@ export function buildAutoDesktopFromMobile(
   return result;
 }
 
+export const MOTION_CSS_SNIPPET = `
+@keyframes gitcdnFadeUp{0%{opacity:0;transform:translate3d(0,18px,0) scale(.985)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes gitcdnFloatY{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-6px,0)}}
+@keyframes gitcdnKenBurns{0%,100%{transform:scale(1) translate3d(0,0,0)}50%{transform:scale(1.08) translate3d(-1.5%,-1%,0)}}
+@keyframes gitcdnPulseGlow{0%,100%{transform:scale(1);box-shadow:0 6px 20px rgba(37,99,235,.14)}50%{transform:scale(1.018);box-shadow:0 14px 32px rgba(37,99,235,.28)}}
+@keyframes gitcdnTiltSway{0%,100%{transform:rotate(-1.4deg)}50%{transform:rotate(1.4deg)}}
+@keyframes gitcdnShimmerSweep{0%{transform:translateX(-140%) skewX(-18deg)}55%,100%{transform:translateX(220%) skewX(-18deg)}}
+.gitcdn-anim-fade-up{animation:gitcdnFadeUp .72s cubic-bezier(.22,1,.36,1) both}
+.gitcdn-anim-float-y{animation:gitcdnFloatY 3.8s ease-in-out infinite;will-change:transform}
+.gitcdn-anim-pulse-glow{animation:gitcdnPulseGlow 3.2s ease-in-out infinite;will-change:transform,box-shadow}
+.gitcdn-anim-tilt-sway{animation:gitcdnTiltSway 4.6s ease-in-out infinite;transform-origin:center center;will-change:transform}
+.gitcdn-anim-hover-lift{transition:transform .36s cubic-bezier(.22,1,.36,1),box-shadow .36s ease}
+.gitcdn-anim-hover-lift:hover{transform:translate3d(0,-5px,0) scale(1.016)}
+.gitcdn-anim-ken-burns .gitcdn-kb-inner{animation:gitcdnKenBurns 11s ease-in-out infinite;transform-origin:center center;will-change:transform}
+.gitcdn-anim-shimmer-sweep{position:relative}
+.gitcdn-anim-shimmer-sweep::after{content:'';position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,.38) 50%,transparent 100%);pointer-events:none;z-index:8;animation:gitcdnShimmerSweep 3.8s cubic-bezier(.4,0,.2,1) infinite}
+@media (prefers-reduced-motion:reduce){.gitcdn-anim-fade-up,.gitcdn-anim-float-y,.gitcdn-anim-pulse-glow,.gitcdn-anim-tilt-sway,.gitcdn-anim-ken-burns .gitcdn-kb-inner,.gitcdn-anim-shimmer-sweep::after{animation:none!important}}
+`.trim();
+
+const MOTION_RUNTIME_SCRIPT = `<script>
+(function(){
+  if(window.__gitcdnMotionInit)return;window.__gitcdnMotionInit=true;
+  function initAutoStrips(){
+    var strips=document.querySelectorAll('.gitcdn-scroll-strip[data-autoplay="true"]');
+    strips.forEach(function(el){
+      if(el.dataset.boundAuto)return;el.dataset.boundAuto='1';
+      var paused=false,dir=1;
+      el.addEventListener('pointerenter',function(){paused=true;});
+      el.addEventListener('pointerleave',function(){paused=false;});
+      el.addEventListener('touchstart',function(){paused=true;},{passive:true});
+      el.addEventListener('touchend',function(){setTimeout(function(){paused=false;},1400);},{passive:true});
+      function tick(){
+        if(!paused && el.scrollWidth>el.clientWidth+4){
+          el.scrollLeft+=0.55*dir;
+          if(el.scrollLeft+el.clientWidth>=el.scrollWidth-2){dir=-1;}
+          else if(el.scrollLeft<=1){dir=1;}
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+  }
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initAutoStrips);}
+  else{initAutoStrips();}
+})();
+</script>`;
+
+function getMotionClassName(preset?: MotionPreset): string {
+  switch (preset) {
+    case 'fade-up':
+      return 'gitcdn-anim-fade-up';
+    case 'float-y':
+      return 'gitcdn-anim-float-y';
+    case 'ken-burns':
+      return 'gitcdn-anim-ken-burns';
+    case 'pulse-glow':
+      return 'gitcdn-anim-pulse-glow';
+    case 'shimmer-sweep':
+      return 'gitcdn-anim-shimmer-sweep';
+    case 'hover-lift':
+      return 'gitcdn-anim-hover-lift';
+    case 'tilt-sway':
+      return 'gitcdn-anim-tilt-sway';
+    default:
+      return '';
+  }
+}
+
 export function generateMobilePageHtml(blocks: MobileImageBlock[], config: MobilePageConfig): string {
   const canvasH = computeFreeCanvasHeightPx(blocks, config);
   const sorted = [...blocks].sort((a, b) => a.zIndex - b.zIndex);
@@ -925,6 +1005,11 @@ export function generateMobilePageHtml(blocks: MobileImageBlock[], config: Mobil
       const cardTransform =
         blk.canvasRotation !== 0
           ? `transform:rotate(${blk.canvasRotation}deg);transform-origin:center center;`
+          : '';
+      const animClass = getMotionClassName(blk.motionPreset);
+      const animDelayStyle =
+        blk.motionDelayMs && blk.motionDelayMs > 0
+          ? `animation-delay:${blk.motionDelayMs}ms;`
           : '';
 
       if (blk.blockType === 'carousel') {
@@ -946,7 +1031,7 @@ export function generateMobilePageHtml(blocks: MobileImageBlock[], config: Mobil
               s.captionTitle || s.captionSubtitle || s.ctaLabel
                 ? `\n        <div style="padding:6px 4px 2px;">${s.captionTitle ? `<div style="font-weight:600;font-size:12px;color:${titleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.captionTitle)}</div>` : ''}${s.captionSubtitle ? `<div style="font-size:10px;color:#64748b;">${escapeHtml(s.captionSubtitle)}</div>` : ''}${s.ctaLabel ? `<span style="display:inline-block;margin-top:4px;padding:3px 8px;background:#0f172a;color:#fff;font-size:10px;border-radius:5px;">${escapeHtml(s.ctaLabel)}</span>` : ''}</div>`
                 : '';
-            return `      <div style="flex:0 0 ${slideW}%;scroll-snap-align:start;border-radius:${slideRadius}px;overflow:hidden;background:${escapeHtml(blk.frameBg === 'transparent' ? '#ffffff' : blk.frameBg)};box-shadow:${boxShadow};border:${border};">
+            return `      <div class="gitcdn-anim-hover-lift" style="flex:0 0 ${slideW}%;scroll-snap-align:start;border-radius:${slideRadius}px;overflow:hidden;background:${escapeHtml(blk.frameBg === 'transparent' ? '#ffffff' : blk.frameBg)};box-shadow:${boxShadow};border:${border};">
         <div style="position:relative;width:100%;aspect-ratio:${cssAspect};overflow:hidden;border-radius:${slideRadius}px;">
           <img src="${escapeHtml(safeSlideSrc)}" alt="${escapeHtml(s.sourceName)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;filter:brightness(${blk.brightness}%) contrast(${blk.contrast}%) saturate(${blk.saturate}%);" />
         </div>${slideCaption}
@@ -954,9 +1039,11 @@ export function generateMobilePageHtml(blocks: MobileImageBlock[], config: Mobil
           })
           .join('\n');
 
-        return `  <div style="position:absolute;left:${blk.xPercent.toFixed(2)}%;top:${topPct}%;width:${blk.widthPercent.toFixed(2)}%;z-index:${blk.zIndex};${cardTransform}padding:${blk.padding}px;box-sizing:border-box;">${headerBlock}
-    <div class="gitcdn-scroll-strip" style="display:flex;gap:${gapPx}px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none;padding:2px 0;">
+        return `  <div style="position:absolute;left:${blk.xPercent.toFixed(2)}%;top:${topPct}%;width:${blk.widthPercent.toFixed(2)}%;z-index:${blk.zIndex};${cardTransform}padding:${blk.padding}px;box-sizing:border-box;">
+    <div${animClass ? ` class="${animClass}"` : ''}${animDelayStyle ? ` style="${animDelayStyle}"` : ''}>${headerBlock}
+    <div class="gitcdn-scroll-strip"${blk.carouselAutoPlay ? ' data-autoplay="true"' : ''} style="display:flex;gap:${gapPx}px;overflow-x:auto;scroll-snap-type:${blk.carouselAutoPlay ? 'none' : 'x mandatory'};-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none;padding:2px 0;">
 ${slidesHtml}
+    </div>
     </div>
   </div>`;
       }
@@ -969,7 +1056,7 @@ ${slidesHtml}
       const captionHtml =
         blk.showCaption && (blk.captionTitle || blk.captionSubtitle || blk.ctaLabel)
           ? `\n      <div style="padding: 8px 6px 4px;">
-        ${blk.captionTitle ? `<div style="font-weight:600;font-size:13px;color:#0f172a;">${escapeHtml(blk.captionTitle)}</div>` : ''}
+        ${blk.captionTitle ? `<div style="font-weight:600;font-size:13px;color:${blk.frameBg === '#0f172a' || config.pageBg === '#0f172a' ? '#ffffff' : '#0f172a'};">${escapeHtml(blk.captionTitle)}</div>` : ''}
         ${blk.captionSubtitle ? `<div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(blk.captionSubtitle)}</div>` : ''}
         ${blk.ctaLabel ? `<span style="display:inline-block;margin-top:6px;padding:5px 10px;background:#0f172a;color:#fff;font-size:11px;border-radius:6px;">${escapeHtml(blk.ctaLabel)}</span>` : ''}
       </div>`
@@ -978,12 +1065,16 @@ ${slidesHtml}
       const safeSrc = blk.srcUrl.startsWith('data:') ? blk.sourceName : blk.srcUrl;
       const innerTransform = `translate(-50%, -50%) rotate(${blk.rotation}deg) scaleX(${blk.flipH ? -1 : 1}) scaleY(${blk.flipV ? -1 : 1})`;
 
-      return `  <div style="position:absolute;left:${blk.xPercent.toFixed(2)}%;top:${topPct}%;width:${blk.widthPercent.toFixed(2)}%;z-index:${blk.zIndex};${cardTransform}padding:${blk.padding}px;background:${escapeHtml(blk.frameBg)};border-radius:${blk.borderRadius}px;box-shadow:${boxShadow};border:${border};overflow:hidden;box-sizing:border-box;">
+      return `  <div style="position:absolute;left:${blk.xPercent.toFixed(2)}%;top:${topPct}%;width:${blk.widthPercent.toFixed(2)}%;z-index:${blk.zIndex};${cardTransform}box-sizing:border-box;">
+    <div${animClass ? ` class="${animClass}"` : ''} style="padding:${blk.padding}px;background:${escapeHtml(blk.frameBg)};border-radius:${blk.borderRadius}px;box-shadow:${boxShadow};border:${border};overflow:hidden;box-sizing:border-box;${animDelayStyle}">
     <div style="position:relative;width:100%;aspect-ratio:${cropAspect};overflow:hidden;border-radius:${Math.max(0, blk.borderRadius - Math.round(blk.padding * 0.35))}px;">
-      <div style="position:absolute;width:${((100 / Math.max(1, blk.crop.width)) * 100).toFixed(3)}%;height:${((100 / Math.max(1, blk.crop.height)) * 100).toFixed(3)}%;left:${(-(blk.crop.x / Math.max(1, blk.crop.width)) * 100).toFixed(3)}%;top:${(-(blk.crop.y / Math.max(1, blk.crop.height)) * 100).toFixed(3)}%;">
-        <img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(blk.sourceName)}" loading="lazy" style="position:absolute;left:50%;top:50%;max-width:none;width:${((natW / rotW) * 100).toFixed(3)}%;height:${((natH / rotH) * 100).toFixed(3)}%;transform:${innerTransform};object-fit:${blk.fitMode};filter:brightness(${blk.brightness}%) contrast(${blk.contrast}%) saturate(${blk.saturate}%);" />
+      <div class="gitcdn-kb-inner" style="position:relative;width:100%;height:100%;${animDelayStyle}">
+        <div style="position:absolute;width:${((100 / Math.max(1, blk.crop.width)) * 100).toFixed(3)}%;height:${((100 / Math.max(1, blk.crop.height)) * 100).toFixed(3)}%;left:${(-(blk.crop.x / Math.max(1, blk.crop.width)) * 100).toFixed(3)}%;top:${(-(blk.crop.y / Math.max(1, blk.crop.height)) * 100).toFixed(3)}%;">
+          <img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(blk.sourceName)}" loading="lazy" style="position:absolute;left:50%;top:50%;max-width:none;width:${((natW / rotW) * 100).toFixed(3)}%;height:${((natH / rotH) * 100).toFixed(3)}%;transform:${innerTransform};object-fit:${blk.fitMode};filter:brightness(${blk.brightness}%) contrast(${blk.contrast}%) saturate(${blk.saturate}%);" />
+        </div>
       </div>
     </div>${captionHtml}
+    </div>
   </div>`;
     })
     .join('\n');
@@ -1025,6 +1116,7 @@ export function generateStandaloneMobileHtml(
     }
     .gitcdn-scroll-strip { scrollbar-width: none; -ms-overflow-style: none; }
     .gitcdn-scroll-strip::-webkit-scrollbar { display: none; }
+    ${MOTION_CSS_SNIPPET}
     .gitcdn-mobile-canvas {
       width: 100% !important;
       max-width: 100% !important;
@@ -1039,6 +1131,7 @@ export function generateStandaloneMobileHtml(
 </head>
 <body>
 ${sectionHtml}
+${MOTION_RUNTIME_SCRIPT}
 </body>
 </html>`;
 }
@@ -1070,9 +1163,11 @@ export function generateResponsivePageHtml(params: {
     return `<style>
   .gitcdn-scroll-strip { scrollbar-width: none; -ms-overflow-style: none; }
   .gitcdn-scroll-strip::-webkit-scrollbar { display: none; }
+  ${MOTION_CSS_SNIPPET}
   .gitcdn-desktop-canvas { width: 100% !important; max-width: ${desktopConfig.deviceWidth}px !important; margin: 0 auto !important; box-sizing: border-box !important; }
 </style>
-${deskSection}`;
+${deskSection}
+${MOTION_RUNTIME_SCRIPT}`;
   }
 
   const mobSection = generateMobilePageHtml(mobileBlocks, mobileConfig);
@@ -1084,6 +1179,7 @@ ${deskSection}`;
   return `<style>
   .gitcdn-scroll-strip { scrollbar-width: none; -ms-overflow-style: none; }
   .gitcdn-scroll-strip::-webkit-scrollbar { display: none; }
+  ${MOTION_CSS_SNIPPET}
   .gitcdn-view-mobile { display: block; width: 100%; }
   .gitcdn-view-desktop { display: none; width: 100%; }
   .gitcdn-mobile-canvas { width: 100% !important; max-width: 100% !important; margin: 0 auto !important; box-sizing: border-box !important; }
@@ -1101,7 +1197,8 @@ ${mobSection}
 </div>
 <div class="gitcdn-view-desktop">
 ${deskSection}
-</div>`;
+</div>
+${MOTION_RUNTIME_SCRIPT}`;
 }
 
 export function generateStandaloneResponsiveHtml(params: {
