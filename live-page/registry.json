@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1796407526705,
+  "updatedAt": 1796455605289,
   "pages": {
     "87": {
       "slug": "87",
@@ -63,6 +63,13 @@
       "ownerLabel": "vertaxonline",
       "path": "live-page/5622d/index.html",
       "updatedAt": 1796407526300
+    },
+    "2826g": {
+      "slug": "2826g",
+      "name": "Live Showcase — Kinetic Fashion Runway",
+      "ownerLabel": "vertaxonline",
+      "path": "live-page/2826g/index.html",
+      "updatedAt": 1796455604890
     }
   }
 }
